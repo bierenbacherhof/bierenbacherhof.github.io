@@ -1323,7 +1323,7 @@
     <div id="uploadArea"
       style="border: 2px dashed #ccc; padding: 20px; text-align: center; border-radius: 10px; cursor: pointer">
       Dateien hier reinziehen oder klicken
-      <input type="file" id="fileInput" multiple style="display: none" />
+      <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple style="display: none" />
     </div>
 
     <br />
@@ -10379,21 +10379,286 @@ handleBluecardCheckbox('${b.id}', ${i});
       }
     }
 
-    async function deleteGroupFile(fileId, fileName, groupId) {
-      if (!confirm(`Sind Sie sicher, dass Sie die Datei "${fileName}" aus der Gruppe entfernen wollen?`)) {
+    async function deleteGroupFile(
+      fileId,
+      fileName,
+      groupId
+    ) {
+      if (!isEditAllowed()) {
+        alert("Keine Berechtigung zum Löschen.");
         return;
       }
 
-      const { error } = await supa.from("group_files").delete().eq("id", fileId);
+      const confirmed = confirm(
+        `Sind Sie sicher, dass Sie die Datei "${fileName}" ` +
+        `aus der Gruppe entfernen wollen?`
+      );
 
-      if (error) {
-        console.error(error);
-        alert("Fehler beim Löschen der Datei");
+      if (!confirmed) {
         return;
       }
 
-      openGroupInfo(groupId);
+      const loadingTimer = setTimeout(() => {
+        showLoading("Datei wird gelöscht...");
+      }, 200);
+
+      try {
+        /*
+         * Dateiinformation laden.
+         *
+         * storage_path ist die dauerhafte Referenz auf das
+         * tatsächliche Objekt im privaten Supabase-Bucket.
+         */
+        const {
+          data: fileData,
+          error: loadError
+        } = await supa
+          .from("group_files")
+          .select(
+            "id, group_id, name, storage_path"
+          )
+          .eq("id", fileId)
+          .single();
+
+        if (loadError || !fileData) {
+          console.error(
+            "Dateiinformation konnte nicht geladen werden:",
+            loadError
+          );
+
+          alert(
+            "Die Dateiinformation konnte nicht geladen werden."
+          );
+
+          return;
+        }
+
+        /*
+         * Sicherheitsprüfung:
+         * Die Datei muss tatsächlich zur aktuell geöffneten
+         * Gruppe gehören.
+         */
+        if (
+          String(fileData.group_id) !==
+          String(groupId)
+        ) {
+          console.error(
+            "Die Datei gehört nicht zur angegebenen Gruppe.",
+            fileData
+          );
+
+          alert(
+            "Die Datei konnte der Gruppe nicht eindeutig " +
+            "zugeordnet werden."
+          );
+
+          return;
+        }
+
+        if (!fileData.storage_path) {
+          console.error(
+            "Kein storage_path für die Datei vorhanden:",
+            fileData
+          );
+
+          alert(
+            "Für diese Datei ist kein Speicherpfad vorhanden. " +
+            "Die Datei wurde nicht gelöscht."
+          );
+
+          return;
+        }
+
+        /*
+         * 1. Tatsächliches PDF aus Supabase Storage löschen.
+         */
+        const {
+          data: removedObjects,
+          error: storageError
+        } = await supa.storage
+          .from("group-files")
+          .remove([
+            fileData.storage_path
+          ]);
+
+        if (storageError) {
+          console.error(
+            "Datei konnte nicht aus dem Storage gelöscht werden:",
+            storageError
+          );
+
+          alert(
+            "Die Datei konnte nicht aus dem Speicher gelöscht " +
+            "werden. Der Dateieintrag bleibt bestehen."
+          );
+
+          return;
+        }
+
+        /*
+         * Supabase Storage kann bei einem nicht vorhandenen
+         * Objekt ohne klassischen Fehler antworten.
+         *
+         * Deshalb prüfen wir, ob ein Objekt als entfernt
+         * zurückgemeldet wurde.
+         */
+        if (
+          !Array.isArray(removedObjects) ||
+          removedObjects.length === 0
+        ) {
+          console.error(
+            "Supabase hat kein gelöschtes Storage-Objekt zurückgegeben:",
+            fileData.storage_path
+          );
+
+          alert(
+            "Die Datei wurde im Speicher nicht gefunden. " +
+            "Der Datenbankeintrag wurde vorsichtshalber nicht gelöscht."
+          );
+
+          return;
+        }
+
+        /*
+         * 2. Erst nach erfolgreichem Storage-Löschen
+         * den Metadatensatz entfernen.
+         */
+        const {
+          error: databaseError
+        } = await supa
+          .from("group_files")
+          .delete()
+          .eq("id", fileId)
+          .eq("group_id", groupId);
+
+        if (databaseError) {
+          console.error(
+            "Dateieintrag konnte nicht gelöscht werden:",
+            databaseError
+          );
+
+          alert(
+            "Das PDF wurde aus dem Speicher entfernt, aber der " +
+            "Dateieintrag konnte nicht gelöscht werden. " +
+            "Bitte die Gruppe neu öffnen und den Vorgang prüfen."
+          );
+
+          return;
+        }
+
+        /*
+         * Liste anschließend frisch laden.
+         */
+        await openGroupInfo(groupId);
+      } finally {
+        clearTimeout(loadingTimer);
+        hideLoading();
+      }
     }
+
+
+    async function openGroupFile(
+      storagePath,
+      fileName
+    ) {
+      if (!storagePath) {
+        alert(
+          "Für diese Datei ist kein Speicherpfad vorhanden."
+        );
+        return;
+      }
+
+      /*
+       * Das Fenster wird direkt während des Klicks geöffnet.
+       * Dadurch wird verhindert, dass der Browser das spätere
+       * Öffnen nach dem asynchronen Supabase-Aufruf als Popup
+       * blockiert.
+       */
+      const fileWindow = window.open(
+        "",
+        "_blank"
+      );
+
+      if (!fileWindow) {
+        alert(
+          "Die Datei konnte nicht geöffnet werden. " +
+          "Bitte Popups für diese Seite erlauben."
+        );
+        return;
+      }
+
+      /*
+       * Verhindert, dass die neu geöffnete Seite Zugriff auf
+       * das ursprüngliche Browserfenster erhält.
+       */
+      fileWindow.opener = null;
+
+      /*
+       * Neutrale Zwischenanzeige.
+       */
+      fileWindow.document.title =
+        "Datei wird geöffnet";
+
+      fileWindow.document.body.textContent =
+        "Datei wird sicher geöffnet …";
+
+      try {
+        /*
+         * Signed URL erst im Moment des Öffnens erzeugen.
+         *
+         * Gültigkeit:
+         * 5 Minuten = 300 Sekunden.
+         */
+        const {
+          data,
+          error
+        } = await supa.storage
+          .from("group-files")
+          .createSignedUrl(
+            storagePath,
+            5 * 60
+          );
+
+        if (
+          error ||
+          !data ||
+          !data.signedUrl
+        ) {
+          console.error(
+            "Signed URL konnte nicht erzeugt werden:",
+            error
+          );
+
+          fileWindow.close();
+
+          alert(
+            `Die Datei "${fileName}" konnte nicht geöffnet werden.`
+          );
+
+          return;
+        }
+
+        /*
+         * Das bereits geöffnete Fenster auf die aktuelle,
+         * kurzzeitig gültige Signed URL weiterleiten.
+         */
+        fileWindow.location.replace(
+          data.signedUrl
+        );
+      } catch (error) {
+        console.error(
+          "Unerwarteter Fehler beim Öffnen der Datei:",
+          error
+        );
+
+        fileWindow.close();
+
+        alert(
+          `Die Datei "${fileName}" konnte nicht geöffnet werden.`
+        );
+      }
+    }
+
 
     function trimGroupNameMobile(name) {
       if (!name) return "";
@@ -10688,47 +10953,235 @@ DZ: ${stats.dz}<br>
       fileContainer.innerHTML = info + "Lade...";
       box.style.display = "block";
 
-      const { data, error } = await supa.from("group_files").select("*").eq("group_id", groupId);
+      const {
+        data,
+        error
+      } = await supa
+        .from("group_files")
+        .select(
+          "id, group_id, name, storage_path, created_at"
+        )
+        .eq("group_id", groupId)
+        .order(
+          "created_at",
+          {
+            ascending: true
+          }
+        );
 
       if (error) {
         fileContainer.innerHTML = info + "Fehler beim Laden";
         return;
       }
 
-      if (!data.length) {
-        fileContainer.innerHTML = info + checkinButton + "<i>Keine Dateien</i>";
+      /*
+  * Zunächst die bereits vorhandenen Gruppeninformationen
+  * und den Check-in-Button einsetzen.
+  */
+      fileContainer.innerHTML =
+        info + checkinButton;
+
+      /*
+       * Eigener Container für die Dateien.
+       */
+      const fileList =
+        document.createElement("div");
+
+      fileList.className =
+        "group-file-list";
+
+      fileList.style.marginTop =
+        "10px";
+
+      if (!data || data.length === 0) {
+        const emptyMessage =
+          document.createElement("i");
+
+        emptyMessage.textContent =
+          "Keine Dateien";
+
+        fileList.appendChild(
+          emptyMessage
+        );
       } else {
-        let html = "";
+        data.forEach((fileEntry) => {
+          const row =
+            document.createElement("div");
 
-        data.forEach((f) => {
-          html += `
-    <div style="
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      margin-bottom:6px;
-    ">
-      <a href="${f.url}" target="_blank">
-        ${f.name}
-      </a>
+          row.style.display =
+            "flex";
 
-      <span 
-        onclick="deleteGroupFile('${f.id}', '${f.name}', '${groupId}')"
-        style="
-          cursor:pointer;
-          color:red;
-          font-weight:bold;
-          padding:4px;
-        "
-      >
-        ✖
-      </span>
-    </div>
-  `;
+          row.style.justifyContent =
+            "space-between";
+
+          row.style.alignItems =
+            "center";
+
+          row.style.gap =
+            "10px";
+
+          row.style.marginBottom =
+            "6px";
+
+          row.style.padding =
+            "5px 0";
+
+          row.style.borderBottom =
+            "1px solid #eeeeee";
+
+          /*
+           * Dateiname als Button.
+           *
+           * textContent verhindert, dass ein Dateiname als
+           * HTML interpretiert werden kann.
+           */
+          const openButton =
+            document.createElement("button");
+
+          openButton.type =
+            "button";
+
+          openButton.textContent =
+            fileEntry.name || "PDF öffnen";
+
+          openButton.title =
+            fileEntry.name || "PDF öffnen";
+
+          openButton.style.flex =
+            "1";
+
+          openButton.style.minWidth =
+            "0";
+
+          openButton.style.padding =
+            "5px 7px";
+
+          openButton.style.border =
+            "none";
+
+          openButton.style.background =
+            "transparent";
+
+          openButton.style.color =
+            "#0645ad";
+
+          openButton.style.textAlign =
+            "left";
+
+          openButton.style.textDecoration =
+            "underline";
+
+          openButton.style.cursor =
+            "pointer";
+
+          openButton.style.overflowWrap =
+            "anywhere";
+
+          if (!fileEntry.storage_path) {
+            openButton.disabled = true;
+
+            openButton.style.color =
+              "#777777";
+
+            openButton.style.cursor =
+              "not-allowed";
+
+            openButton.title =
+              "Für diese Datei fehlt der Speicherpfad";
+          } else {
+            openButton.addEventListener(
+              "click",
+              function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                openGroupFile(
+                  fileEntry.storage_path,
+                  fileEntry.name || "PDF"
+                );
+              }
+            );
+          }
+
+          row.appendChild(
+            openButton
+          );
+
+          /*
+           * Löschen nur für Benutzer anzeigen, die laut
+           * Belegungsplan bearbeiten dürfen.
+           */
+          if (isEditAllowed()) {
+            const deleteButton =
+              document.createElement("button");
+
+            deleteButton.type =
+              "button";
+
+            deleteButton.textContent =
+              "✖";
+
+            deleteButton.title =
+              "Datei löschen";
+
+            deleteButton.setAttribute(
+              "aria-label",
+              `Datei ${fileEntry.name || "PDF"} löschen`
+            );
+
+            deleteButton.style.flex =
+              "0 0 auto";
+
+            deleteButton.style.padding =
+              "4px 8px";
+
+            deleteButton.style.border =
+              "none";
+
+            deleteButton.style.background =
+              "transparent";
+
+            deleteButton.style.color =
+              "#b00020";
+
+            deleteButton.style.fontWeight =
+              "bold";
+
+            deleteButton.style.fontSize =
+              "17px";
+
+            deleteButton.style.cursor =
+              "pointer";
+
+            deleteButton.addEventListener(
+              "click",
+              function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                deleteGroupFile(
+                  fileEntry.id,
+                  fileEntry.name || "PDF",
+                  groupId
+                );
+              }
+            );
+
+            row.appendChild(
+              deleteButton
+            );
+          }
+
+          fileList.appendChild(
+            row
+          );
         });
-
-        fileContainer.innerHTML = info + checkinButton + html;
       }
+
+      fileContainer.appendChild(
+        fileList
+      );
+
 
       let uploadArea = document.getElementById("uploadArea");
 
@@ -11821,42 +12274,192 @@ DZ: ${stats.dz}<br>
       };
     }
 
-    async function handleFiles(files, groupId) {
-      for (let file of files) {
-        let cleanName = sanitizeFileName(file.name);
-        let filePath = `${groupId}/${Date.now()}_${cleanName}`;
-
-        const { data: uploadData, error: uploadError } = await supa.storage
-          .from("group-files")
-          .upload(filePath, file);
-
-        if (uploadError) {
-          console.error("Upload Fehler:", uploadError);
-          continue;
-        }
-
-        const { data: urlData, error: urlError } = await supa.storage
-          .from("group-files")
-          .createSignedUrl(filePath, 60 * 60);
-
-        if (urlError) {
-          console.error("Signed URL Fehler:", urlError);
-          continue;
-        }
-
-        let url = urlData.signedUrl;
-
-        await supa.from("group_files").insert([
-          {
-            group_id: groupId,
-            name: file.name,
-            url: url
-          }
-        ]);
+    async function handleFiles(
+      files,
+      groupId
+    ) {
+      if (
+        isMobile ||
+        !isEditAllowed()
+      ) {
+        alert(
+          "Keine Berechtigung zum Hochladen von Dateien."
+        );
+        return;
       }
 
-      openGroupInfo(groupId);
+      if (
+        !files ||
+        files.length === 0
+      ) {
+        return;
+      }
+
+      const loadingTimer = setTimeout(() => {
+        showLoading("Dateien werden hochgeladen...");
+      }, 200);
+
+      let successfulUploads = 0;
+      let failedUploads = 0;
+
+      try {
+        for (const file of files) {
+          /*
+           * Der Bucket akzeptiert derzeit ausschließlich PDFs.
+           * Trotzdem prüfen wir dies zusätzlich im Frontend.
+           */
+          const isPdf =
+            file.type === "application/pdf" ||
+            file.name
+              .toLowerCase()
+              .endsWith(".pdf");
+
+          if (!isPdf) {
+            console.warn(
+              "Datei ist kein PDF:",
+              file.name
+            );
+
+            failedUploads++;
+
+            alert(
+              `"${file.name}" wurde nicht hochgeladen. ` +
+              "Es sind nur PDF-Dateien erlaubt."
+            );
+
+            continue;
+          }
+
+          const cleanName =
+            sanitizeFileName(file.name);
+
+          const filePath =
+            `${groupId}/` +
+            `${Date.now()}_` +
+            `${cleanName}`;
+
+          /*
+           * PDF in den privaten Bucket hochladen.
+           */
+          const {
+            error: uploadError
+          } = await supa.storage
+            .from("group-files")
+            .upload(
+              filePath,
+              file,
+              {
+                contentType: "application/pdf",
+                upsert: false
+              }
+            );
+
+          if (uploadError) {
+            console.error(
+              "Upload-Fehler:",
+              file.name,
+              uploadError
+            );
+
+            failedUploads++;
+            continue;
+          }
+
+          /*
+           * Nur den dauerhaften Storage-Pfad speichern.
+           *
+           * Die alte URL-Spalte wird bei neuen Dateien
+           * bewusst nicht mehr befüllt.
+           */
+          const {
+            error: databaseError
+          } = await supa
+            .from("group_files")
+            .insert([
+              {
+                group_id: groupId,
+                name: file.name,
+                storage_path: filePath
+              }
+            ]);
+
+          if (databaseError) {
+            console.error(
+              "Dateieintrag konnte nicht gespeichert werden:",
+              file.name,
+              databaseError
+            );
+
+            /*
+             * Der Storage-Upload war erfolgreich, aber der
+             * Datenbankeintrag ist fehlgeschlagen.
+             *
+             * Deshalb versuchen wir sofort, das hochgeladene
+             * PDF wieder zu entfernen, damit keine neue
+             * verwaiste Datei entsteht.
+             */
+            const {
+              error: cleanupError
+            } = await supa.storage
+              .from("group-files")
+              .remove([
+                filePath
+              ]);
+
+            if (cleanupError) {
+              console.error(
+                "Fehlgeschlagenes Upload-Objekt konnte nicht " +
+                "bereinigt werden:",
+                filePath,
+                cleanupError
+              );
+            }
+
+            failedUploads++;
+            continue;
+          }
+
+          successfulUploads++;
+        }
+
+        /*
+         * Dateiauswahl zurücksetzen.
+         * Dadurch kann dieselbe Datei später erneut ausgewählt
+         * werden, falls dies erforderlich ist.
+         */
+        const fileInput =
+          document.getElementById("fileInput");
+
+        if (fileInput) {
+          fileInput.value = "";
+        }
+
+        if (
+          failedUploads > 0 &&
+          successfulUploads === 0
+        ) {
+          alert(
+            "Es konnte keine Datei hochgeladen werden."
+          );
+        } else if (failedUploads > 0) {
+          alert(
+            `${successfulUploads} Datei(en) wurden hochgeladen. ` +
+            `${failedUploads} Datei(en) konnten nicht ` +
+            "hochgeladen werden."
+          );
+        }
+
+        /*
+         * Gruppenfenster mit der aktuellen Dateiliste
+         * neu laden.
+         */
+        await openGroupInfo(groupId);
+      } finally {
+        clearTimeout(loadingTimer);
+        hideLoading();
+      }
     }
+
 
     function closeGroupInfo() {
       document.getElementById("groupInfoBox").style.display = "none";
