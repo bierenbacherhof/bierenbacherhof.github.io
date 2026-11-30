@@ -54,6 +54,24 @@
             font-weight: bold;
         }
 
+        .statistics-section-header {
+            margin-bottom: 15px;
+        }
+
+        .statistics-section-header h2 {
+            margin: 0 0 5px 0;
+            font-size: 22px;
+        }
+
+        .statistics-period {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .monthly-statistics-header {
+            margin-top: 30px;
+        }
+
         .chart-card {
             background: #fff;
             padding: 20px;
@@ -303,7 +321,72 @@
             margin: 0;
         }
 
+        /* =====================================================
+   SCHALTER AKTUELLE WOCHE
+   ===================================================== */
 
+        .week-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .switch-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .switch-label {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 28px;
+            flex-shrink: 0;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #ccc;
+            border-radius: 28px;
+            transition: 0.2s;
+        }
+
+        .slider::before {
+            position: absolute;
+            content: "";
+            width: 20px;
+            height: 20px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            border-radius: 50%;
+            transition: 0.2s;
+        }
+
+        .switch input:checked+.slider {
+            background-color: #d6a84b;
+        }
+
+        .switch input:checked+.slider::before {
+            transform: translateX(22px);
+        }
 
 
         /* =====================================================
@@ -314,6 +397,11 @@
 
             body {
                 padding: 12px;
+            }
+
+            .week-header {
+                align-items: flex-start;
+                flex-direction: column;
             }
 
         }
@@ -372,8 +460,27 @@
 
 
         <!-- =================================================
-             KPI-KARTEN
-             ================================================= -->
+     KPI-KARTEN – AKTUELLE WOCHE
+     ================================================= -->
+        <div class="statistics-section-header week-header">
+            <div>
+                <h2>Aktuelle Woche</h2>
+                <div class="statistics-period" id="currentWeekPeriod">
+                    –
+                </div>
+            </div>
+
+            <label class="switch-control">
+                <span class="switch-label">
+                    nur Altbau zeigen
+                </span>
+
+                <span class="switch">
+                    <input type="checkbox" id="oldBuildingOnlySwitch">
+                    <span class="slider"></span>
+                </span>
+            </label>
+        </div>
 
         <div class="grid">
 
@@ -432,6 +539,12 @@
 
         </div>
 
+        <div class="statistics-section-header monthly-statistics-header">
+            <h2>Monatsstatistiken</h2>
+            <div class="statistics-period">
+                Auswertung nach Kalendermonaten
+            </div>
+        </div>
 
         <!-- =================================================
              DIAGRAMME
@@ -612,6 +725,13 @@
          * sowie den laufenden, live berechneten Monat.
          */
         let monatsstatistiken = [];
+
+        /*
+         * Live berechnete Statistik der aktuellen Kalenderwoche.
+         * Die Woche läuft von Montag bis Sonntag.
+         */
+        let aktuelleWochenstatistik = null;
+
         let occupancyChart = null;
         let revenueChart = null;
         let breakfastChart = null;
@@ -863,6 +983,118 @@
             return currentMonth;
         }
 
+
+        // =====================================================
+        // AKTUELLE KALENDERWOCHE LIVE LADEN
+        // =====================================================
+        async function loadCurrentWeekStatistics(
+            oldBuildingOnly = false
+        ) {
+
+            const today =
+                formatDateAsIso(
+                    new Date()
+                );
+
+            const totalRooms =
+                oldBuildingOnly
+                    ? 37
+                    : 58;
+
+            const {
+                data,
+                error
+            } = await supa.rpc(
+                "calculate_week_statistics",
+                {
+                    p_week: today,
+                    p_total_rooms: totalRooms,
+                    p_only_old_building: oldBuildingOnly
+                }
+            );
+
+            if (error) {
+                throw new Error(
+                    "Die aktuelle Kalenderwoche konnte nicht live berechnet werden: " +
+                    error.message
+                );
+            }
+
+            const currentWeek =
+                getSingleStatisticsRow(data);
+
+            if (!currentWeek) {
+                throw new Error(
+                    "Die Berechnung der aktuellen Kalenderwoche hat keine Statistikzeile zurückgegeben."
+                );
+            }
+
+            if (
+                Number(currentWeek.total_rooms) !== totalRooms
+            ) {
+                throw new Error(
+                    "Die aktuelle Kalenderwoche wurde nicht mit der erwarteten Zimmeranzahl berechnet."
+                );
+            }
+
+            if (
+                Number(currentWeek.days_in_month) !== 7
+            ) {
+                throw new Error(
+                    "Die aktuelle Kalenderwoche umfasst nicht genau 7 Tage."
+                );
+            }
+
+            aktuelleWochenstatistik =
+                currentWeek;
+
+            return currentWeek;
+        }
+
+        // =====================================================
+        // NUR ALTBAU ZEIGEN
+        // =====================================================
+        async function updateWeekRoomCapacity() {
+
+            const switchElement =
+                document.getElementById(
+                    "oldBuildingOnlySwitch"
+                );
+
+            const oldBuildingOnly =
+                switchElement.checked;
+
+            switchElement.disabled = true;
+
+            try {
+
+                await loadCurrentWeekStatistics(
+                    oldBuildingOnly
+                );
+
+                renderCurrentWeekKpis();
+
+            } catch (error) {
+
+                console.error(
+                    "Fehler beim Aktualisieren der Wochenstatistik:",
+                    error
+                );
+
+                switchElement.checked =
+                    !oldBuildingOnly;
+
+                alert(
+                    error.message ||
+                    "Die Wochenstatistik konnte nicht aktualisiert werden."
+                );
+
+            } finally {
+
+                switchElement.disabled = false;
+
+            }
+        }
 
         // =====================================================
         // GEMEINSAME MONATSDATENBASIS ERSTELLEN
@@ -1719,28 +1951,63 @@
             }
         }
 
-        function renderCurrentMonthKpis() {
+        // =====================================================
+        // KPI-KARTEN DER AKTUELLEN KALENDERWOCHE ANZEIGEN
+        // =====================================================
+        function renderCurrentWeekKpis() {
 
-            /*
-             * monatsstatistiken ist chronologisch sortiert.
-             * Der letzte Eintrag ist der aktuellste Monat.
-             *
-             * Beim laufenden Monat handelt es sich um den
-             * aktuellen Buchungsstand für den gesamten Monat.
-             */
-
-            const currentMonth =
-                monatsstatistiken[
-                monatsstatistiken.length - 1
-                ];
-
-
-            if (!currentMonth) {
+            if (!aktuelleWochenstatistik) {
                 throw new Error(
-                    "Für die KPI-Anzeige sind keine Monatsstatistiken vorhanden."
+                    "Für die KPI-Anzeige sind keine Wochenstatistiken vorhanden."
                 );
             }
 
+            const currentWeek =
+                aktuelleWochenstatistik;
+
+
+            // -------------------------------------------------
+            // Zeitraum der aktuellen Kalenderwoche anzeigen
+            // -------------------------------------------------
+
+            const weekStartParts =
+                String(currentWeek.month).split("-");
+
+            if (weekStartParts.length === 3) {
+
+                const weekStart =
+                    new Date(
+                        Number(weekStartParts[0]),
+                        Number(weekStartParts[1]) - 1,
+                        Number(weekStartParts[2])
+                    );
+
+                const weekEnd =
+                    new Date(weekStart);
+
+                weekEnd.setDate(
+                    weekEnd.getDate() + 6
+                );
+
+                const formatWeekDate =
+                    function (date) {
+                        return date.toLocaleDateString(
+                            "de-DE",
+                            {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric"
+                            }
+                        );
+                    };
+
+                document
+                    .getElementById("currentWeekPeriod")
+                    .textContent =
+                    formatWeekDate(weekStart) +
+                    " – " +
+                    formatWeekDate(weekEnd);
+            }
 
             // -------------------------------------------------
             // Auslastung
@@ -1748,9 +2015,8 @@
 
             const occupancy =
                 Number(
-                    currentMonth.occupancy_percent
+                    currentWeek.occupancy_percent
                 );
-
 
             document
                 .getElementById("kpiOccupancy")
@@ -1772,9 +2038,8 @@
 
             const occupiedRoomNights =
                 Number(
-                    currentMonth.occupied_room_nights
+                    currentWeek.occupied_room_nights
                 );
-
 
             document
                 .getElementById("kpiOccupiedRoomNights")
@@ -1792,9 +2057,8 @@
 
             const guestNights =
                 Number(
-                    currentMonth.guest_nights
+                    currentWeek.guest_nights
                 );
-
 
             document
                 .getElementById("kpiGuestNights")
@@ -1812,9 +2076,8 @@
 
             const roomRevenue =
                 Number(
-                    currentMonth.room_revenue
+                    currentWeek.room_revenue
                 );
-
 
             document
                 .getElementById("kpiRoomRevenue")
@@ -1836,9 +2099,8 @@
 
             const adr =
                 Number(
-                    currentMonth.adr
+                    currentWeek.adr
                 );
-
 
             document
                 .getElementById("kpiAdr")
@@ -1860,9 +2122,8 @@
 
             const revpar =
                 Number(
-                    currentMonth.revpar
+                    currentWeek.revpar
                 );
-
 
             document
                 .getElementById("kpiRevpar")
@@ -1878,6 +2139,7 @@
                     : "–";
         }
 
+
         async function initializeStatistiken() {
 
             /*
@@ -1892,8 +2154,12 @@
 
             statistikenGestartet = true;
 
-            await loadMonthlyStatistics();
-            renderCurrentMonthKpis();
+            await Promise.all([
+                loadMonthlyStatistics(),
+                loadCurrentWeekStatistics()
+            ]);
+
+            renderCurrentWeekKpis();
             populatePieChartMonthSelect();
 
             // -------------------------------------------------
@@ -2526,6 +2792,17 @@
             // -------------------------------------------------
             // Zeitraumsauswahl aktivieren
             // -------------------------------------------------
+
+            // -------------------------------------------------
+            //  nur Altbau-Zimmer berücksichtigen
+            // -------------------------------------------------
+
+            document
+                .getElementById("oldBuildingOnlySwitch")
+                .addEventListener(
+                    "change",
+                    updateWeekRoomCapacity
+                );
 
             document
                 .getElementById("chartMonthRange")
