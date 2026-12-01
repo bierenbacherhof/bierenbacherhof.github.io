@@ -5633,6 +5633,11 @@ window.onload = function() {
       const occupiedRows = new Set();
 
       bookings.forEach((booking) => {
+
+        if (booking.guests === "BLOCK") {
+          return;
+        }
+
         const row = Number(booking.row);
 
         if (!Number.isInteger(row)) {
