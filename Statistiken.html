@@ -81,6 +81,40 @@
             margin-bottom: 20px;
         }
 
+        /* =====================================================
+   SÄULENDIAGRAMME – 2x2 RASTER
+   ===================================================== */
+
+        .bar-chart-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .bar-chart-grid .chart-card {
+            margin-bottom: 0;
+            min-width: 0;
+        }
+
+        .bar-chart-container {
+            position: relative;
+            width: 100%;
+            height: 260px;
+        }
+
+        /* Mobil: Diagramme untereinander */
+        @media (max-width: 700px) {
+            .bar-chart-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .bar-chart-container {
+                height: 240px;
+            }
+        }
+
+
         .chart-range-control {
             display: flex;
             align-items: center;
@@ -521,7 +555,7 @@
 
 
             <div class="card">
-                <div>durchschnittlicher Zimmerpreis</div>
+                <div>Ø Zimmerpreis pro Nacht</div>
 
                 <div class="kpi-value" id="kpiAdr">
                     –
@@ -574,24 +608,27 @@
 
         </div>
 
-        <div class="chart-card">
+        <div class="bar-chart-grid">
 
-            <h3>
-                Auslastung nach Monaten
-            </h3>
+            <!-- Auslastung -->
+            <div class="chart-card">
+                <h3>Auslastung nach Monaten</h3>
 
-            <canvas id="occ"></canvas>
+                <div class="bar-chart-container">
+                    <canvas id="occ"></canvas>
+                </div>
+            </div>
+
+            <!-- Umsatz -->
+            <div class="chart-card">
+                <h3>Umsatz nach Monaten</h3>
+
+                <div class="bar-chart-container">
+                    <canvas id="sales"></canvas>
+                </div>
+            </div>
 
         </div>
-
-
-        <div class="chart-card">
-            <h3>
-                Umsatz nach Monaten
-            </h3>
-            <canvas id="sales"></canvas>
-        </div>
-
         <!-- =================================================
      WEITERE AUSWERTUNGEN
      ================================================= -->
@@ -2203,7 +2240,7 @@
                         options: {
 
                             responsive: true,
-
+                            maintainAspectRatio: false,
                             interaction: {
                                 mode: "index",
                                 intersect: false
@@ -2323,7 +2360,7 @@
                         options: {
 
                             responsive: true,
-
+                            maintainAspectRatio: false,
                             interaction: {
                                 mode: "index",
                                 intersect: false

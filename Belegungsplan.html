@@ -2835,6 +2835,7 @@
         data: JSON.parse(JSON.stringify(data)),
         start,
         end,
+        winterMode: false,
         groupId: group ? group.id : null,
         booking_source:
           document.getElementById("g_booking_source").value,
@@ -3218,7 +3219,37 @@
 
       html += `
 <br>
-<button id="autoPlaceBtn" onclick="autoPlaceGroup()"
+
+<label
+  style="
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    margin-top:4px;
+    margin-bottom:8px;
+    font-size:14px;
+    font-weight:normal;
+    cursor:pointer;
+  "
+>
+  <input
+    type="checkbox"
+    id="winterModeCheckbox"
+    ${groupPlacement.winterMode ? "checked" : ""}
+    onchange="setGroupWinterMode(this.checked)"
+    style="
+      width:18px;
+      height:18px;
+      cursor:pointer;
+    "
+  >
+  <span>Wintermodus – Anbau vermeiden</span>
+</label>
+
+<button
+  id="autoPlaceBtn"
+  onclick="autoPlaceGroup()"
   style="
     margin-top:6px;
     padding:6px 10px;
@@ -3226,7 +3257,8 @@
     border:1px solid rgba(0,0,0,0.3);
     cursor:pointer;
     width:100%;
-  ">
+  "
+>
   🤖 Auto verteilen
 </button>
 `;
@@ -3234,11 +3266,193 @@
       box.innerHTML = html;
     }
 
-    async function autoPlaceGroup() {
-      const placement = groupPlacement;
-      if (!placement || !placement.data) return;
+    function setGroupWinterMode(enabled) {
+      if (!groupPlacement) {
+        return;
+      }
 
-      let { start, end } = placement;
+      groupPlacement.winterMode =
+        !!enabled;
+    }
+
+    const WINTER_MODE_MAX_ROW_INDEX = 36;
+
+    function canAutoPlaceGroupInWinterMode(placement) {
+      if (
+        !placement ||
+        !Array.isArray(placement.data)
+      ) {
+        return false;
+      }
+
+      /*
+       * Kopie der noch zu verteilenden Kategorien.
+       * Die echten Zähler in groupPlacement werden
+       * während der Prüfung nicht verändert.
+       */
+      const remainingData = JSON.parse(
+        JSON.stringify(placement.data)
+      );
+
+      /*
+       * Zimmer, die innerhalb dieser simulierten
+       * Verteilung bereits vergeben wurden.
+       */
+      const simulatedOccupiedRows = new Set();
+
+      /*
+       * Gleiche Reihenfolge wie bei der echten
+       * Autoverteilung. Große Kategorien werden
+       * zuerst berücksichtigt.
+       */
+      const categoryOrder = [
+        "4er",
+        "3er",
+        "DZ B",
+        "DZ",
+        "EZ B",
+        "EZ"
+      ];
+
+      const ordered = [...remainingData].sort((a, b) => {
+        return (
+          categoryOrder.indexOf(a.type) -
+          categoryOrder.indexOf(b.type)
+        );
+      });
+
+      for (const item of ordered) {
+        if (Number(item.count) <= 0) {
+          continue;
+        }
+
+        const rawGroups = placement.floorPriority
+          ? getFloorPriorityGroups()
+          : getBuildingPriorityGroups(item.type);
+
+        const priorityGroups = rawGroups.map((group) => {
+          return group
+            .map((roomNumber) => {
+              return rooms.findIndex((room) => {
+                return room.startsWith(roomNumber + " ");
+              });
+            })
+            .filter((rowIndex) => {
+              return (
+                rowIndex !== -1 &&
+                rowIndex <= WINTER_MODE_MAX_ROW_INDEX
+              );
+            });
+        });
+
+        for (const priorityGroup of priorityGroups) {
+          for (const row of priorityGroup) {
+            if (Number(item.count) <= 0) {
+              break;
+            }
+
+            /*
+             * Dieses Zimmer wurde bereits einer anderen
+             * Kategorie der simulierten Gruppe zugeteilt.
+             */
+            if (simulatedOccupiedRows.has(row)) {
+              continue;
+            }
+
+            const roomName = rooms[row];
+
+            if (
+              !roomName ||
+              roomName.trim() === ""
+            ) {
+              continue;
+            }
+
+            /*
+             * Das Zimmer ist im gewünschten Zeitraum
+             * bereits durch eine bestehende Buchung belegt.
+             */
+            if (
+              overlapDates(
+                row,
+                placement.start,
+                placement.end,
+                -1
+              )
+            ) {
+              continue;
+            }
+
+            /*
+             * Die Zimmerart muss zur angeforderten
+             * Buchungskategorie passen.
+             */
+            if (
+              !canUseRoomSimple(
+                roomName,
+                item.type
+              )
+            ) {
+              continue;
+            }
+
+            simulatedOccupiedRows.add(row);
+            item.count = Number(item.count) - 1;
+          }
+
+          if (Number(item.count) <= 0) {
+            break;
+          }
+        }
+
+        /*
+         * Bereits eine nicht vollständig unterbringbare
+         * Kategorie bedeutet, dass der Altbau nicht ausreicht.
+         */
+        if (Number(item.count) > 0) {
+          return false;
+        }
+      }
+
+      return ordered.every((item) => {
+        return Number(item.count) <= 0;
+      });
+    }
+
+    async function autoPlaceGroup() {
+      const placement =
+        groupPlacement;
+
+      if (
+        !placement ||
+        !placement.data
+      ) {
+        return;
+      }
+
+      /*
+       * Bei eingeschaltetem Wintermodus zunächst
+       * vollständig prüfen, ob alle noch offenen
+       * Zimmer in den ersten 37 Zeilen Platz finden.
+       *
+       * Erst bei erfolgreicher Prüfung beginnt die
+       * tatsächliche Verteilung.
+       */
+      if (
+        placement.winterMode &&
+        !canAutoPlaceGroupInWinterMode(
+          placement
+        )
+      ) {
+        alert(
+          "Zimmer im Altbau nicht ausreichend, bitte Wintermodus ausschalten"
+        );
+
+        return;
+      }
+
+      let { start, end } =
+        placement;
 
       let counter = 0;
 
@@ -3252,9 +3466,41 @@
 
         let rawGroups = placement.floorPriority ? getFloorPriorityGroups() : getBuildingPriorityGroups(item.type);
 
-        let groups = rawGroups.map((g) =>
-          g.map((num) => rooms.findIndex((r) => r.startsWith(num + " "))).filter((i) => i !== -1)
-        );
+        let groups =
+          rawGroups.map(group => {
+            return group
+              .map(roomNumber => {
+                return rooms.findIndex(
+                  room =>
+                    room.startsWith(
+                      roomNumber + " "
+                    )
+                );
+              })
+              .filter(rowIndex => {
+                if (rowIndex === -1) {
+                  return false;
+                }
+
+                /*
+                 * Ohne Wintermodus bleiben sämtliche
+                 * vorhandenen Zimmer erlaubt.
+                 */
+                if (!placement.winterMode) {
+                  return true;
+                }
+
+                /*
+                 * Im Wintermodus nur die ersten
+                 * 37 Belegungsplanzeilen:
+                 * Index 0 bis einschließlich 36.
+                 */
+                return (
+                  rowIndex <=
+                  WINTER_MODE_MAX_ROW_INDEX
+                );
+              });
+          });
 
         for (let group of groups) {
           for (let row of group) {
@@ -10776,8 +11022,47 @@ handleBluecardCheckbox('${b.id}', ${i});
     background:#f5f5f5;
     border-radius:8px;
   ">
-<b>📅 Anreise:</b> ${formatDate(dateCalc.start)}${dateCalc.startNote}<br>
-<b>📅 Abreise:</b> ${formatDate(dateCalc.end)}${dateCalc.endNote}<br><br>
+<b>📅 Anreise:</b>
+${formatDate(dateCalc.start)}${dateCalc.startNote}
+${isEditAllowed()
+          ? `
+    <button
+      type="button"
+      onclick="editGroupArrival('${groupId}')"
+      title="Anreise bearbeiten"
+      style="
+        border:none;
+        background:transparent;
+        cursor:pointer;
+        padding:2px 5px;
+        font-size:16px;
+      "
+    >✏️</button>
+  `
+          : ""
+        }
+<br>
+
+<b>📅 Abreise:</b>
+${formatDate(dateCalc.end)}${dateCalc.endNote}
+${isEditAllowed()
+          ? `
+    <button
+      type="button"
+      onclick="editGroupDeparture('${groupId}')"
+      title="Abreise bearbeiten"
+      style="
+        border:none;
+        background:transparent;
+        cursor:pointer;
+        padding:2px 5px;
+        font-size:16px;
+      "
+    >✏️</button>
+  `
+          : ""
+        }
+<br><br>
 
 <b>💬 Kommentar:</b>
 ${group.comment ? escapeHTML(group.comment) : "-"}
@@ -10830,7 +11115,29 @@ DZ: ${stats.dz}<br>
           groupBookings.every(b => b.invoice_pending)
           ? "<b>🧾 Rechnung:</b> Kosten für die Gruppe gehen auf Rechnung.<br><br>"
           : ""
-        }   
+        }  
+          
+        <b>📍 Buchungsquelle:</b>
+${getGroupBookingSource(groupBookings)}
+${isEditAllowed()
+          ? `
+    <button
+      type="button"
+      onclick="editGroupBookingSource('${groupId}')"
+      title="Buchungsquelle bearbeiten"
+      style="
+        border:none;
+        background:transparent;
+        cursor:pointer;
+        padding:2px 5px;
+        font-size:16px;
+      "
+    >✏️</button>
+  `
+          : ""
+        }
+<br><br>
+
    <b>👤 Zuletzt geändert von:</b> ${lastEditor}<br>
 <b>🕓 Erstellt am:</b> ${createdAt}
   </div>
@@ -11190,6 +11497,1088 @@ DZ: ${stats.dz}<br>
       } else {
         uploadArea.style.display = "block";
         setupUpload(groupId);
+      }
+    }
+
+    function askForGroupDate(title, currentDate) {
+      return new Promise((resolve) => {
+
+        // Falls bereits ein Datumsdialog offen ist
+        document
+          .getElementById("groupDatePickerOverlay")
+          ?.remove();
+
+        // -----------------------------
+        // Hintergrund
+        // -----------------------------
+
+        const overlay =
+          document.createElement("div");
+
+        overlay.id =
+          "groupDatePickerOverlay";
+
+        overlay.style = `
+      position:fixed;
+      inset:0;
+      background:rgba(0,0,0,0.45);
+      z-index:9999999;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:15px;
+      box-sizing:border-box;
+    `;
+
+        // -----------------------------
+        // Fenster
+        // -----------------------------
+
+        const box =
+          document.createElement("div");
+
+        box.style = `
+      background:white;
+      width:min(360px, 90vw);
+      padding:20px;
+      border-radius:10px;
+      box-shadow:0 20px 50px rgba(0,0,0,0.3);
+      font-family:Arial, sans-serif;
+      box-sizing:border-box;
+    `;
+
+        const heading =
+          document.createElement("h3");
+
+        heading.textContent = title;
+
+        heading.style = `
+      margin-top:0;
+      margin-bottom:18px;
+      text-align:center;
+    `;
+
+        // -----------------------------
+        // Kalenderfeld
+        // -----------------------------
+
+        const dateInput =
+          document.createElement("input");
+
+        dateInput.type = "date";
+
+        dateInput.value =
+          currentDate || "";
+
+        dateInput.style = `
+      width:100%;
+      box-sizing:border-box;
+      font-size:18px;
+      padding:10px;
+      margin-bottom:20px;
+    `;
+
+        // -----------------------------
+        // Buttons
+        // -----------------------------
+
+        const buttonRow =
+          document.createElement("div");
+
+        buttonRow.style = `
+      display:flex;
+      justify-content:flex-end;
+      gap:10px;
+    `;
+
+        const cancelButton =
+          document.createElement("button");
+
+        cancelButton.type = "button";
+        cancelButton.textContent = "Abbrechen";
+
+        cancelButton.style = `
+      padding:8px 14px;
+      font-size:16px;
+      cursor:pointer;
+    `;
+
+        const saveButton =
+          document.createElement("button");
+
+        saveButton.type = "button";
+        saveButton.textContent = "Übernehmen";
+
+        saveButton.style = `
+      padding:8px 14px;
+      font-size:16px;
+      font-weight:bold;
+      cursor:pointer;
+      background:#4caf50;
+      color:white;
+      border:none;
+      border-radius:6px;
+    `;
+
+        // -----------------------------
+        // Schließen
+        // -----------------------------
+
+        function closePicker(value) {
+          overlay.remove();
+          resolve(value);
+        }
+
+        cancelButton.onclick = () => {
+          closePicker(null);
+        };
+
+        saveButton.onclick = () => {
+          if (!dateInput.value) {
+            alert(
+              "Bitte ein Datum auswählen."
+            );
+            return;
+          }
+
+          closePicker(
+            dateInput.value
+          );
+        };
+
+        // Klick außerhalb = abbrechen
+        overlay.addEventListener(
+          "click",
+          (event) => {
+
+            event.stopPropagation();
+
+            if (
+              event.target === overlay
+            ) {
+              closePicker(null);
+            }
+          }
+        );
+
+        // Klick innerhalb darf den
+        // Gruppen-Dialog nicht schließen
+        box.addEventListener(
+          "click",
+          (event) => {
+            event.stopPropagation();
+          }
+        );
+
+        box.addEventListener(
+          "mousedown",
+          (event) => {
+            event.stopPropagation();
+          }
+        );
+
+        buttonRow.append(
+          cancelButton,
+          saveButton
+        );
+
+        box.append(
+          heading,
+          dateInput,
+          buttonRow
+        );
+
+        overlay.appendChild(box);
+
+        document.body.appendChild(
+          overlay
+        );
+
+        // Kalender direkt fokussieren
+        setTimeout(() => {
+          dateInput.focus();
+
+          /*
+           * showPicker wird von modernen Browsern
+           * unterstützt. Falls nicht, bleibt das
+           * normale Datumsfeld vollständig nutzbar.
+           */
+          try {
+            dateInput.showPicker?.();
+          } catch (error) {
+            // Kein Problem:
+            // Kalender kann normal angeklickt werden.
+          }
+        }, 50);
+      });
+    }
+
+    async function editGroupArrival(groupId) {
+      if (!isEditAllowed()) {
+        alert("Keine Berechtigung zum Bearbeiten.");
+        return;
+      }
+
+      const groupBookings = bookings.filter(
+        b =>
+          String(b.group_id) === String(groupId) &&
+          b.guests !== "BLOCK" &&
+          b.id &&
+          !String(b.id).startsWith("tmp_")
+      );
+
+      if (!groupBookings.length) {
+        alert(
+          "Keine Buchungen in dieser Gruppe gefunden."
+        );
+        return;
+      }
+
+      const dateCalc =
+        calculateGroupDates(groupBookings);
+
+      const newValue =
+        await askForGroupDate(
+          "Neue Anreise für die gesamte Gruppe",
+          dateCalc.start
+        );
+
+      if (!newValue) {
+        return;
+      }
+
+      const parts =
+        newValue.split("-").map(Number);
+
+      const newStart = new Date(
+        parts[0],
+        parts[1] - 1,
+        parts[2],
+        CHECKIN_HOUR,
+        0,
+        0,
+        0
+      );
+
+      /*
+       * Erst alle Buchungen prüfen.
+       * Die jeweilige Abreise bleibt unverändert.
+       */
+      for (const booking of groupBookings) {
+        const currentEnd =
+          new Date(booking.end);
+
+        if (newStart >= currentEnd) {
+          alert(
+            "Die Anreise kann nicht geändert werden.\n\n" +
+            "Bei mindestens einem Zimmer liegt die neue " +
+            "Anreise nicht vor der bisherigen Abreise."
+          );
+          return;
+        }
+
+        if (
+          hasBookingConflict(
+            booking.row,
+            newStart,
+            currentEnd,
+            booking.id
+          )
+        ) {
+          const room =
+            (rooms[booking.row] || "-")
+              .split(" - ")[0];
+
+          alert(
+            "Die Anreise kann nicht geändert werden.\n\n" +
+            "Zimmer " + room +
+            " ist im neuen Zeitraum bereits belegt."
+          );
+          return;
+        }
+      }
+
+      if (
+        !confirm(
+          `Anreise für alle ${groupBookings.length} Zimmer auf ` +
+          `${formatDate(newStart)} ändern?`
+        )
+      ) {
+        return;
+      }
+
+      const loadingTimer =
+        setTimeout(() => {
+          showLoading(
+            "Anreise der Gruppe wird geändert..."
+          );
+        }, 200);
+
+      try {
+        const user = getCurrentUser();
+
+        const ids =
+          groupBookings.map(b => b.id);
+
+        const { error } = await supa
+          .from("bookings")
+          .update({
+            start: newStart.toISOString(),
+            user_id: user?.id
+          })
+          .in("id", ids);
+
+        if (error) {
+          console.error(error);
+
+          alert(
+            "Anreise konnte nicht gespeichert werden."
+          );
+          return;
+        }
+
+        /*
+         * Lokale Daten aktualisieren.
+         */
+        groupBookings.forEach(booking => {
+          const oldStart =
+            booking.start;
+
+          booking.start =
+            newStart.toISOString();
+
+          booking.user_id =
+            user?.id;
+
+          logBookingAction({
+            bookingId: booking.id,
+            action: "update",
+            field: "start",
+            oldValue: oldStart,
+            newValue: booking.start,
+            room: rooms[booking.row],
+            bookingAt: booking.end
+          });
+        });
+
+        /*
+         * Gruppen-Metadaten wie bisher
+         * aus den Buchungen berechnen.
+         */
+        const newCalc =
+          calculateGroupDates(
+            groupBookings
+          );
+
+        await updateGroupDatesInDB(
+          groupId,
+          newCalc
+        );
+
+        await updateGroupLastEditor(
+          groupId
+        );
+
+        render();
+
+        await openGroupInfo(groupId);
+
+      } finally {
+        clearTimeout(loadingTimer);
+        hideLoading();
+      }
+    }
+
+
+    async function editGroupDeparture(groupId) {
+      if (!isEditAllowed()) {
+        alert("Keine Berechtigung zum Bearbeiten.");
+        return;
+      }
+
+      const groupBookings = bookings.filter(
+        b =>
+          String(b.group_id) === String(groupId) &&
+          b.guests !== "BLOCK" &&
+          b.id &&
+          !String(b.id).startsWith("tmp_")
+      );
+
+      if (!groupBookings.length) {
+        alert(
+          "Keine Buchungen in dieser Gruppe gefunden."
+        );
+        return;
+      }
+
+      const dateCalc =
+        calculateGroupDates(groupBookings);
+
+      const newValue =
+        await askForGroupDate(
+          "Neue Abreise für die gesamte Gruppe",
+          dateCalc.end
+        );
+
+      if (!newValue) {
+        return;
+      }
+
+      const parts =
+        newValue.split("-").map(Number);
+
+      const newEnd = new Date(
+        parts[0],
+        parts[1] - 1,
+        parts[2],
+        CHECKOUT_HOUR,
+        0,
+        0,
+        0
+      );
+
+      /*
+       * Zuerst sämtliche Buchungen prüfen.
+       * Die jeweilige Anreise bleibt unverändert.
+       */
+      for (const booking of groupBookings) {
+        const currentStart =
+          new Date(booking.start);
+
+        if (newEnd <= currentStart) {
+          alert(
+            "Die Abreise kann nicht geändert werden.\n\n" +
+            "Bei mindestens einem Zimmer liegt die neue " +
+            "Abreise nicht nach der bisherigen Anreise."
+          );
+          return;
+        }
+
+        if (
+          hasBookingConflict(
+            booking.row,
+            currentStart,
+            newEnd,
+            booking.id
+          )
+        ) {
+          const room =
+            (rooms[booking.row] || "-")
+              .split(" - ")[0];
+
+          alert(
+            "Die Abreise kann nicht geändert werden.\n\n" +
+            "Zimmer " + room +
+            " ist im neuen Zeitraum bereits belegt."
+          );
+          return;
+        }
+
+        /*
+         * Bei Late Checkout auch prüfen,
+         * ob die neue BLOCK-Nacht frei ist.
+         */
+        if (booking.late_checkout) {
+          const testBooking = {
+            ...booking,
+            end: newEnd.toISOString()
+          };
+
+          const currentBlock =
+            findLateCheckoutBlock(
+              booking.id
+            );
+
+          if (
+            hasLateCheckoutBlockConflict(
+              testBooking,
+              currentBlock
+                ? currentBlock.id
+                : null
+            )
+          ) {
+            const room =
+              (rooms[booking.row] || "-")
+                .split(" - ")[0];
+
+            alert(
+              "Die Abreise kann nicht geändert werden.\n\n" +
+              "Bei Zimmer " + room +
+              " ist die notwendige Late-Checkout-BLOCK-Nacht belegt."
+            );
+
+            return;
+          }
+        }
+      }
+
+      if (
+        !confirm(
+          `Abreise für alle ${groupBookings.length} Zimmer auf ` +
+          `${formatDate(newEnd)} ändern?`
+        )
+      ) {
+        return;
+      }
+
+      const loadingTimer =
+        setTimeout(() => {
+          showLoading(
+            "Abreise der Gruppe wird geändert..."
+          );
+        }, 200);
+
+      try {
+        const user = getCurrentUser();
+
+        const ids =
+          groupBookings.map(b => b.id);
+
+        const { error } = await supa
+          .from("bookings")
+          .update({
+            end: newEnd.toISOString(),
+            user_id: user?.id
+          })
+          .in("id", ids);
+
+        if (error) {
+          console.error(error);
+
+          alert(
+            "Abreise konnte nicht gespeichert werden."
+          );
+
+          return;
+        }
+
+        /*
+         * Lokale Buchungen aktualisieren.
+         */
+        for (const booking of groupBookings) {
+          const oldEnd =
+            booking.end;
+
+          booking.end =
+            newEnd.toISOString();
+
+          booking.user_id =
+            user?.id;
+
+          /*
+           * Eventuellen Late-Checkout-BLOCK
+           * ebenfalls verschieben.
+           */
+          if (booking.late_checkout) {
+            await syncLateCheckoutBlock(
+              booking
+            );
+          }
+
+          await logBookingAction({
+            bookingId: booking.id,
+            action: "update",
+            field: "end",
+            oldValue: oldEnd,
+            newValue: booking.end,
+            room: rooms[booking.row],
+            bookingAt: booking.end
+          });
+        }
+
+        const newCalc =
+          calculateGroupDates(
+            groupBookings
+          );
+
+        await updateGroupDatesInDB(
+          groupId,
+          newCalc
+        );
+
+        await updateGroupLastEditor(
+          groupId
+        );
+
+        render();
+
+        await openGroupInfo(groupId);
+
+      } finally {
+        clearTimeout(loadingTimer);
+        hideLoading();
+      }
+    }
+
+    function getGroupBookingSource(groupBookings) {
+      if (!groupBookings.length) {
+        return "-";
+      }
+
+      const sources = [
+        ...new Set(
+          groupBookings
+            .filter(b => b.guests !== "BLOCK")
+            .map(b => b.booking_source)
+            .filter(Boolean)
+        )
+      ];
+
+      if (sources.length === 0) {
+        return "-";
+      }
+
+      if (sources.length === 1) {
+        return escapeHTML(sources[0]);
+      }
+
+      return "unterschiedlich";
+    }
+
+    function askForGroupBookingSource(currentSource) {
+      return new Promise((resolve) => {
+
+        document
+          .getElementById("groupBookingSourceOverlay")
+          ?.remove();
+
+        // -----------------------------
+        // Hintergrund
+        // -----------------------------
+
+        const overlay =
+          document.createElement("div");
+
+        overlay.id =
+          "groupBookingSourceOverlay";
+
+        overlay.style = `
+      position:fixed;
+      inset:0;
+      background:rgba(0,0,0,0.45);
+      z-index:9999999;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:15px;
+      box-sizing:border-box;
+    `;
+
+        // -----------------------------
+        // Fenster
+        // -----------------------------
+
+        const box =
+          document.createElement("div");
+
+        box.style = `
+      background:white;
+      width:min(360px, 90vw);
+      padding:20px;
+      border-radius:10px;
+      box-shadow:0 20px 50px rgba(0,0,0,0.3);
+      font-family:Arial, sans-serif;
+      box-sizing:border-box;
+    `;
+
+        const heading =
+          document.createElement("h3");
+
+        heading.textContent =
+          "Buchungsquelle der Gruppe";
+
+        heading.style = `
+      margin-top:0;
+      margin-bottom:18px;
+      text-align:center;
+    `;
+
+        // -----------------------------
+        // Auswahlliste
+        // -----------------------------
+
+        const select =
+          document.createElement("select");
+
+        select.style = `
+      width:100%;
+      box-sizing:border-box;
+      font-size:18px;
+      padding:10px;
+      margin-bottom:20px;
+    `;
+
+        const sources = [
+          "Booking",
+          "HRS",
+          "Expedia",
+          "C-Res",
+          "Telefon",
+          "Email",
+          "Persönlich",
+          "kurzurlaub.de",
+          "Tagungshotel",
+          "Verwöhn-WE",
+          "Sonstiges"
+        ];
+
+        const placeholder =
+          document.createElement("option");
+
+        placeholder.value = "";
+        placeholder.textContent =
+          "– bitte auswählen –";
+
+        select.appendChild(
+          placeholder
+        );
+
+        sources.forEach(source => {
+
+          const option =
+            document.createElement("option");
+
+          option.value = source;
+          option.textContent = source;
+
+          if (
+            currentSource === source
+          ) {
+            option.selected = true;
+          }
+
+          select.appendChild(option);
+        });
+
+        // -----------------------------
+        // Buttons
+        // -----------------------------
+
+        const buttonRow =
+          document.createElement("div");
+
+        buttonRow.style = `
+      display:flex;
+      justify-content:flex-end;
+      gap:10px;
+    `;
+
+        const cancelButton =
+          document.createElement("button");
+
+        cancelButton.type = "button";
+        cancelButton.textContent =
+          "Abbrechen";
+
+        cancelButton.style = `
+      padding:8px 14px;
+      font-size:16px;
+      cursor:pointer;
+    `;
+
+        const saveButton =
+          document.createElement("button");
+
+        saveButton.type = "button";
+        saveButton.textContent =
+          "Übernehmen";
+
+        saveButton.style = `
+      padding:8px 14px;
+      font-size:16px;
+      font-weight:bold;
+      cursor:pointer;
+      background:#4caf50;
+      color:white;
+      border:none;
+      border-radius:6px;
+    `;
+
+        function closePicker(value) {
+          overlay.remove();
+          resolve(value);
+        }
+
+        cancelButton.onclick = () => {
+          closePicker(null);
+        };
+
+        saveButton.onclick = () => {
+
+          if (!select.value) {
+            alert(
+              "Bitte eine Buchungsquelle auswählen."
+            );
+            return;
+          }
+
+          closePicker(
+            select.value
+          );
+        };
+
+        // Klick außerhalb = abbrechen
+        overlay.addEventListener(
+          "click",
+          event => {
+
+            event.stopPropagation();
+
+            if (
+              event.target === overlay
+            ) {
+              closePicker(null);
+            }
+          }
+        );
+
+        // Klick im Fenster darf groupInfo
+        // nicht schließen
+        box.addEventListener(
+          "click",
+          event => {
+            event.stopPropagation();
+          }
+        );
+
+        box.addEventListener(
+          "mousedown",
+          event => {
+            event.stopPropagation();
+          }
+        );
+
+        buttonRow.append(
+          cancelButton,
+          saveButton
+        );
+
+        box.append(
+          heading,
+          select,
+          buttonRow
+        );
+
+        overlay.appendChild(box);
+
+        document.body.appendChild(
+          overlay
+        );
+
+        select.focus();
+      });
+    }
+
+    async function editGroupBookingSource(groupId) {
+      if (!isEditAllowed()) {
+        alert(
+          "Keine Berechtigung zum Bearbeiten."
+        );
+        return;
+      }
+
+      const groupBookings =
+        bookings.filter(
+          b =>
+            String(b.group_id) ===
+            String(groupId) &&
+            b.guests !== "BLOCK" &&
+            b.id &&
+            !String(b.id)
+              .startsWith("tmp_")
+        );
+
+      if (!groupBookings.length) {
+        alert(
+          "Keine Buchungen in dieser Gruppe gefunden."
+        );
+        return;
+      }
+
+      // -----------------------------
+      // Aktuellen Gruppenwert bestimmen
+      // -----------------------------
+
+      const currentSources = [
+        ...new Set(
+          groupBookings
+            .map(b => b.booking_source)
+            .filter(Boolean)
+        )
+      ];
+
+      const currentSource =
+        currentSources.length === 1
+          ? currentSources[0]
+          : "";
+
+      // -----------------------------
+      // Auswahl öffnen
+      // -----------------------------
+
+      const newSource =
+        await askForGroupBookingSource(
+          currentSource
+        );
+
+      if (!newSource) {
+        return;
+      }
+
+      // -----------------------------
+      // Nur tatsächlich abweichende
+      // Buchungen ändern
+      // -----------------------------
+
+      const changedBookings =
+        groupBookings.filter(
+          b =>
+            b.booking_source !==
+            newSource
+        );
+
+      if (!changedBookings.length) {
+        return;
+      }
+
+      const confirmed =
+        confirm(
+          `Buchungsquelle für alle ${groupBookings.length} Zimmer ` +
+          `auf "${newSource}" ändern?`
+        );
+
+      if (!confirmed) {
+        return;
+      }
+
+      const loadingTimer =
+        setTimeout(() => {
+          showLoading(
+            "Buchungsquelle wird gespeichert..."
+          );
+        }, 200);
+
+      try {
+
+        const user =
+          getCurrentUser();
+
+        const ids =
+          changedBookings.map(
+            b => b.id
+          );
+
+        const oldSources =
+          changedBookings.map(
+            b => ({
+              id: b.id,
+              source:
+                b.booking_source || ""
+            })
+          );
+
+        // -----------------------------
+        // Supabase
+        // -----------------------------
+
+        const { error } =
+          await supa
+            .from("bookings")
+            .update({
+              booking_source:
+                newSource,
+              user_id:
+                user?.id
+            })
+            .in("id", ids);
+
+        if (error) {
+
+          console.error(
+            "Buchungsquelle konnte nicht gespeichert werden:",
+            error
+          );
+
+          alert(
+            "Die Buchungsquelle konnte nicht gespeichert werden."
+          );
+
+          return;
+        }
+
+        // -----------------------------
+        // Lokal aktualisieren
+        // -----------------------------
+
+        changedBookings.forEach(
+          booking => {
+
+            booking.booking_source =
+              newSource;
+
+            booking.user_id =
+              user?.id;
+          }
+        );
+
+        // -----------------------------
+        // Verlauf
+        // -----------------------------
+
+        for (
+          const booking
+          of changedBookings
+        ) {
+
+          const oldSource =
+            oldSources.find(
+              item =>
+                String(item.id) ===
+                String(booking.id)
+            )?.source || "";
+
+          await logBookingAction({
+            bookingId:
+              booking.id,
+
+            action:
+              "update",
+
+            field:
+              "booking_source",
+
+            oldValue:
+              oldSource,
+
+            newValue:
+              newSource,
+
+            room:
+              rooms[booking.row],
+
+            bookingAt:
+              booking.end
+          });
+        }
+
+        // Gruppen-Bearbeiter aktualisieren
+        await updateGroupLastEditor(
+          groupId
+        );
+
+        render();
+
+        await openGroupInfo(
+          groupId
+        );
+
+      } finally {
+
+        clearTimeout(
+          loadingTimer
+        );
+
+        hideLoading();
       }
     }
 
