@@ -571,6 +571,13 @@
                 </div>
             </div>
 
+            <div class="card">
+                <div>Ø Aufenthaltsdauer</div>
+                <div class="kpi-value" id="kpiAverageStayDuration">
+                    –
+                </div>
+            </div>
+
         </div>
 
         <div class="statistics-section-header monthly-statistics-header">
@@ -634,15 +641,32 @@
      ================================================= -->
 
         <div class="chart-range-control">
+
+            <label class="switch-control">
+                <span class="switch-label">
+                    oben gewählten Zeitraum verwenden
+                </span>
+
+                <span class="switch">
+                    <input type="checkbox" id="pieChartRangeSwitch">
+                    <span class="slider"></span>
+                </span>
+            </label>
+
+            <label for="pieChartYear">
+                Jahr:
+            </label>
+
+            <select id="pieChartYear">
+            </select>
+
             <label for="pieChartMonth">
-                Detailauswertung:
+                Monat:
             </label>
 
             <select id="pieChartMonth">
-                <option value="range" selected>
-                    Ausgewählter Zeitraum
-                </option>
             </select>
+
         </div>
 
         <div class="pie-chart-grid">
@@ -726,6 +750,22 @@
                 </div>
             </div>
 
+            <!-- Aufenthaltsdauer -->
+            <div class="chart-card pie-chart-card">
+                <h3>
+                    Aufenthaltsdauer
+                </h3>
+
+                <p class="small">
+                    Verteilung der anreisenden Zimmeraufenthalte
+                    nach ihrer gesamten Aufenthaltsdauer.
+                </p>
+
+                <div class="pie-chart-container">
+                    <canvas id="stayDurationChart"></canvas>
+                </div>
+            </div>
+
             <!-- Buchungsquellen -->
             <div class="chart-card pie-chart-card">
                 <h3>
@@ -774,7 +814,9 @@
         let breakfastChart = null;
         let roomTypeChart = null;
         let invoiceChart = null;
+        let stayDurationChart = null;
         let bookingSourceChart = null;
+        let currentWeekAverageStayDuration = null;
         // =====================================================
         // DATUMSFUNKTIONEN
         // =====================================================
@@ -980,26 +1022,64 @@
         // =====================================================
 
         async function loadCurrentMonthStatistics() {
+            const currentMonthStart =
+                getCurrentMonthIso();
 
-            const {
-                data,
-                error
-            } = await supa.rpc(
-                "get_current_month_statistics"
-            );
+            const monthParts =
+                currentMonthStart.split("-");
 
+            const nextMonthStart =
+                formatDateAsIso(
+                    new Date(
+                        Number(monthParts[0]),
+                        Number(monthParts[1]),
+                        1
+                    )
+                );
 
-            if (error) {
+            const [
+                monthlyResult,
+                stayDurationResult
+            ] = await Promise.all([
+                supa.rpc(
+                    "get_current_month_statistics"
+                ),
+
+                supa.rpc(
+                    "calculate_stay_duration_statistics",
+                    {
+                        p_start_date:
+                            currentMonthStart,
+
+                        p_end_date:
+                            nextMonthStart
+                    }
+                )
+            ]);
+
+            if (monthlyResult.error) {
                 throw new Error(
                     "Der laufende Monat konnte nicht live berechnet werden: " +
-                    error.message
+                    monthlyResult.error.message
                 );
             }
 
+            if (stayDurationResult.error) {
+                throw new Error(
+                    "Die Aufenthaltsdauer des laufenden Monats konnte nicht berechnet werden: " +
+                    stayDurationResult.error.message
+                );
+            }
 
             const currentMonth =
-                getSingleStatisticsRow(data);
+                getSingleStatisticsRow(
+                    monthlyResult.data
+                );
 
+            const stayDurationData =
+                getSingleStatisticsRow(
+                    stayDurationResult.data
+                );
 
             if (!currentMonth) {
                 throw new Error(
@@ -1007,6 +1087,11 @@
                 );
             }
 
+            if (!stayDurationData) {
+                throw new Error(
+                    "Die Berechnung der Aufenthaltsdauer hat keine Statistikzeile zurückgegeben."
+                );
+            }
 
             if (
                 Number(currentMonth.total_rooms) !== 58
@@ -1016,11 +1101,91 @@
                 );
             }
 
+            return {
+                ...currentMonth,
 
-            return currentMonth;
+                stay_1_night_count:
+                    Number(
+                        stayDurationData
+                            .stay_1_night_count
+                    ) || 0,
+
+                stay_2_nights_count:
+                    Number(
+                        stayDurationData
+                            .stay_2_nights_count
+                    ) || 0,
+
+                stay_3_nights_count:
+                    Number(
+                        stayDurationData
+                            .stay_3_nights_count
+                    ) || 0,
+
+                stay_4_nights_count:
+                    Number(
+                        stayDurationData
+                            .stay_4_nights_count
+                    ) || 0,
+
+                stay_5_nights_count:
+                    Number(
+                        stayDurationData
+                            .stay_5_nights_count
+                    ) || 0,
+
+                stay_6_7_nights_count:
+                    Number(
+                        stayDurationData
+                            .stay_6_7_nights_count
+                    ) || 0,
+
+                stay_8_plus_nights_count:
+                    Number(
+                        stayDurationData
+                            .stay_8_plus_nights_count
+                    ) || 0
+            };
         }
 
 
+        // =====================================================
+        // DURCHSCHNITTLICHE AUFENTHALTSDAUER DER WOCHE LADEN
+        // =====================================================
+
+        async function loadCurrentWeekAverageStayDuration() {
+            const {
+                data,
+                error
+            } = await supa.rpc(
+                "get_current_week_average_stay_duration"
+            );
+
+            if (error) {
+                throw new Error(
+                    "Die durchschnittliche Aufenthaltsdauer der aktuellen Woche konnte nicht geladen werden: " +
+                    error.message
+                );
+            }
+
+            const averageStayDuration =
+                Number(data);
+
+            if (
+                !Number.isFinite(
+                    averageStayDuration
+                )
+            ) {
+                throw new Error(
+                    "Die durchschnittliche Aufenthaltsdauer der aktuellen Woche ist ungültig."
+                );
+            }
+
+            currentWeekAverageStayDuration =
+                averageStayDuration;
+
+            return averageStayDuration;
+        }
         // =====================================================
         // AKTUELLE KALENDERWOCHE LIVE LADEN
         // =====================================================
@@ -1297,48 +1462,162 @@
         // =====================================================
         // DETAILAUSWERTUNG FÜR TORTENDIAGRAMME
         // =====================================================
+        // =====================================================
+        // DETAILAUSWERTUNG – JAHR UND MONAT
+        // =====================================================
+
+        function populatePieChartYearSelect() {
+            const yearSelect =
+                document.getElementById(
+                    "pieChartYear"
+                );
+
+            const years =
+                [
+                    ...new Set(
+                        monatsstatistiken.map(
+                            function (monthData) {
+                                return String(
+                                    monthData.month
+                                ).substring(0, 4);
+                            }
+                        )
+                    )
+                ].sort(
+                    function (a, b) {
+                        return Number(b) - Number(a);
+                    }
+                );
+
+            yearSelect.innerHTML = "";
+
+            for (const year of years) {
+                const option =
+                    document.createElement(
+                        "option"
+                    );
+
+                option.value =
+                    year;
+
+                option.textContent =
+                    year;
+
+                yearSelect.appendChild(
+                    option
+                );
+            }
+
+            /*
+             * Das aktuellste vorhandene Jahr auswählen.
+             * Da die Jahre absteigend sortiert sind,
+             * befindet es sich an erster Stelle.
+             */
+            if (years.length > 0) {
+                yearSelect.value =
+                    years[0];
+            }
+        }
+
+
         function populatePieChartMonthSelect() {
+            const yearSelect =
+                document.getElementById(
+                    "pieChartYear"
+                );
+
             const monthSelect =
                 document.getElementById(
                     "pieChartMonth"
                 );
 
-            /*
-             * Die erste Auswahl bleibt immer der oben
-             * gewählte Zeitraum mit 3, 6 oder 12 Monaten.
-             */
-            monthSelect.innerHTML = `
-        <option value="range" selected>
-            Ausgewählter Zeitraum
-        </option>
-    `;
+            const selectedYear =
+                yearSelect.value;
+
+            monthSelect.innerHTML = "";
 
             /*
-             * Die einzelnen Monate werden automatisch aus
-             * monatsstatistiken erzeugt.
-             *
-             * Kopie + reverse(), damit der aktuellste Monat
-             * im Dropdown ganz oben steht.
+             * Erste Option:
+             * gesamtes ausgewähltes Kalenderjahr.
              */
-            const monthsDescending =
-                [...monatsstatistiken].reverse();
+            const fullYearOption =
+                document.createElement(
+                    "option"
+                );
 
-            for (const monthData of monthsDescending) {
+            fullYearOption.value =
+                "year";
+
+            fullYearOption.textContent =
+                "Gesamtes Jahr";
+
+            monthSelect.appendChild(
+                fullYearOption
+            );
+
+            /*
+             * Nur Monate anzeigen, für die im
+             * ausgewählten Jahr Daten vorhanden sind.
+             */
+            const availableMonths =
+                monatsstatistiken
+                    .filter(
+                        function (monthData) {
+                            return (
+                                String(
+                                    monthData.month
+                                ).substring(0, 4) ===
+                                selectedYear
+                            );
+                        }
+                    )
+                    .sort(
+                        function (a, b) {
+                            return (
+                                b.month.localeCompare(
+                                    a.month
+                                )
+                            );
+                        }
+                    );
+
+            for (
+                const monthData
+                of availableMonths
+            ) {
                 const option =
-                    document.createElement("option");
+                    document.createElement(
+                        "option"
+                    );
 
                 option.value =
                     monthData.month;
 
-                option.textContent =
-                    formatMonthLabel(
+                /*
+                 * Hier nur den Monatsnamen anzeigen,
+                 * weil das Jahr bereits separat
+                 * ausgewählt wurde.
+                 */
+                const parts =
+                    String(
                         monthData.month
+                    ).split("-");
+
+                const monthDate =
+                    new Date(
+                        Number(parts[0]),
+                        Number(parts[1]) - 1,
+                        1
                     );
 
-                /*
-                 * Der laufende Monat wird als aktueller
-                 * Buchungsstand kenntlich gemacht.
-                 */
+                option.textContent =
+                    monthDate.toLocaleDateString(
+                        "de-DE",
+                        {
+                            month: "long"
+                        }
+                    );
+
                 if (
                     monthData.data_source === "live"
                 ) {
@@ -1350,39 +1629,127 @@
                     option
                 );
             }
+
+            /*
+             * Standardmäßig den aktuellsten
+             * vorhandenen Monat auswählen.
+             */
+            if (availableMonths.length > 0) {
+                monthSelect.value =
+                    availableMonths[0].month;
+            } else {
+                monthSelect.value =
+                    "year";
+            }
         }
 
         function getSelectedPieChartMonths() {
+            const rangeSwitch =
+                document.getElementById(
+                    "pieChartRangeSwitch"
+                );
+
+            /*
+             * Schalter EIN:
+             * Die Detaildiagramme verwenden exakt
+             * dieselbe 3-/6-/12-Monatsauswahl
+             * wie die oberen Monatsdiagramme.
+             */
+            if (rangeSwitch.checked) {
+                return getSelectedChartMonths();
+            }
+
+            /*
+             * Schalter AUS:
+             * Jahr und Monat bestimmen die
+             * Detailauswertung.
+             */
+            const yearSelect =
+                document.getElementById(
+                    "pieChartYear"
+                );
+
             const monthSelect =
                 document.getElementById(
                     "pieChartMonth"
                 );
 
+            const selectedYear =
+                yearSelect.value;
+
+            const selectedMonth =
+                monthSelect.value;
+
             /*
-             * "range" bedeutet:
-             * Die Tortendiagramme übernehmen die bestehende
-             * 3-/6-/12-Monatsauswahl.
+             * Gesamtes ausgewähltes Jahr.
              */
-            if (
-                monthSelect.value === "range"
-            ) {
-                return getSelectedChartMonths();
+            if (selectedMonth === "year") {
+                return monatsstatistiken.filter(
+                    function (monthData) {
+                        return (
+                            String(
+                                monthData.month
+                            ).substring(0, 4) ===
+                            selectedYear
+                        );
+                    }
+                );
             }
 
             /*
-             * Wurde stattdessen ein bestimmter Monat gewählt,
-             * wird ausschließlich dieser Monat ausgewertet.
+             * Einzelner Monat.
              */
-            const selectedMonth =
-                monatsstatistiken.find(
-                    monthData =>
+            return monatsstatistiken.filter(
+                function (monthData) {
+                    return (
                         monthData.month ===
-                        monthSelect.value
+                        selectedMonth
+                    );
+                }
+            );
+        }
+
+        function updatePieChartSelectionMode() {
+            const rangeSwitch =
+                document.getElementById(
+                    "pieChartRangeSwitch"
                 );
 
-            return selectedMonth
-                ? [selectedMonth]
-                : [];
+            const yearSelect =
+                document.getElementById(
+                    "pieChartYear"
+                );
+
+            const monthSelect =
+                document.getElementById(
+                    "pieChartMonth"
+                );
+
+            const useRange =
+                rangeSwitch.checked;
+
+            /*
+             * Bei aktivierter 3-/6-/12-Monatsauswahl
+             * werden Jahr und Monat deaktiviert.
+             *
+             * Der Browser stellt deaktivierte
+             * Select-Felder automatisch ausgegraut dar.
+             */
+            yearSelect.disabled =
+                useRange;
+
+            monthSelect.disabled =
+                useRange;
+
+            /*
+             * Alle Detaildiagramme auf die neue
+             * Auswahl umstellen.
+             */
+            updateBreakfastChart();
+            updateRoomTypeChart();
+            updateInvoiceChart();
+            updateStayDurationChart();
+            updateBookingSourceChart();
         }
 
         // =====================================================
@@ -1632,6 +1999,152 @@
             invoiceChart.update();
         }
 
+
+        // =====================================================
+        // AUFENTHALTSDAUER-AUSWERTUNG
+        // =====================================================
+
+        function updateStayDurationChart() {
+            if (!stayDurationChart) {
+                return;
+            }
+
+            const selectedMonths =
+                getSelectedPieChartMonths();
+
+            const durationGroups = [
+                {
+                    field:
+                        "stay_1_night_count",
+                    label:
+                        "1 Nacht",
+                    color:
+                        "#4f81bd"
+                },
+                {
+                    field:
+                        "stay_2_nights_count",
+                    label:
+                        "2 Nächte",
+                    color:
+                        "#70ad47"
+                },
+                {
+                    field:
+                        "stay_3_nights_count",
+                    label:
+                        "3 Nächte",
+                    color:
+                        "#d6a84b"
+                },
+                {
+                    field:
+                        "stay_4_nights_count",
+                    label:
+                        "4 Nächte",
+                    color:
+                        "#ed7d31"
+                },
+                {
+                    field:
+                        "stay_5_nights_count",
+                    label:
+                        "5 Nächte",
+                    color:
+                        "#7030a0"
+                },
+                {
+                    field:
+                        "stay_6_7_nights_count",
+                    label:
+                        "6–7 Nächte",
+                    color:
+                        "#00a6a6"
+                },
+                {
+                    field:
+                        "stay_8_plus_nights_count",
+                    label:
+                        "8+ Nächte",
+                    color:
+                        "#6c757d"
+                }
+            ];
+
+            const calculatedGroups =
+                durationGroups.map(
+                    function (durationGroup) {
+                        let total = 0;
+
+                        for (
+                            const monthData
+                            of selectedMonths
+                        ) {
+                            const value =
+                                Number(
+                                    monthData[
+                                    durationGroup.field
+                                    ]
+                                );
+
+                            if (
+                                Number.isFinite(value)
+                            ) {
+                                total += value;
+                            }
+                        }
+
+                        return {
+                            label:
+                                durationGroup.label,
+
+                            color:
+                                durationGroup.color,
+
+                            value:
+                                total
+                        };
+                    }
+                );
+
+            const activeGroups =
+                calculatedGroups.filter(
+                    function (durationGroup) {
+                        return (
+                            durationGroup.value > 0
+                        );
+                    }
+                );
+
+            stayDurationChart.data.labels =
+                activeGroups.map(
+                    function (durationGroup) {
+                        return durationGroup.label;
+                    }
+                );
+
+            stayDurationChart
+                .data
+                .datasets[0]
+                .data =
+                activeGroups.map(
+                    function (durationGroup) {
+                        return durationGroup.value;
+                    }
+                );
+
+            stayDurationChart
+                .data
+                .datasets[0]
+                .backgroundColor =
+                activeGroups.map(
+                    function (durationGroup) {
+                        return durationGroup.color;
+                    }
+                );
+
+            stayDurationChart.update();
+        }
 
         // =====================================================
         // BUCHUNGSQUELLEN-AUSWERTUNG
@@ -2174,6 +2687,41 @@
                         }
                     )
                     : "–";
+
+
+            // -------------------------------------------------
+            // DURCHSCHNITTLICHE AUFENTHALTSDAUER
+            // -------------------------------------------------
+
+            const averageStayDuration =
+                Number(
+                    currentWeekAverageStayDuration
+                );
+
+            const averageStayElement =
+                document.getElementById(
+                    "kpiAverageStayDuration"
+                );
+
+            if (averageStayElement) {
+                averageStayElement.textContent =
+                    Number.isFinite(
+                        averageStayDuration
+                    )
+                        ? averageStayDuration.toLocaleString(
+                            "de-DE",
+                            {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2
+                            }
+                        ) +
+                        (
+                            averageStayDuration === 1
+                                ? " Nacht"
+                                : " Nächte"
+                        )
+                        : "–";
+            }
         }
 
 
@@ -2193,10 +2741,13 @@
 
             await Promise.all([
                 loadMonthlyStatistics(),
-                loadCurrentWeekStatistics()
+                loadCurrentWeekStatistics(),
+                loadCurrentWeekAverageStayDuration()
             ]);
 
             renderCurrentWeekKpis();
+
+            populatePieChartYearSelect();
             populatePieChartMonthSelect();
 
             // -------------------------------------------------
@@ -2738,6 +3289,132 @@
                 );
 
             // -------------------------------------------------
+            // Aufenthaltsdauer-Tortendiagramm
+            // -------------------------------------------------
+
+            const stayDurationCanvas =
+                document.getElementById(
+                    "stayDurationChart"
+                );
+
+            if (!stayDurationCanvas) {
+                throw new Error(
+                    "Das Element für das Aufenthaltsdauer-Diagramm wurde nicht gefunden."
+                );
+            }
+
+            stayDurationChart =
+                new Chart(
+                    stayDurationCanvas,
+                    {
+                        type:
+                            "doughnut",
+
+                        data: {
+                            labels: [],
+
+                            datasets: [
+                                {
+                                    data: [],
+
+                                    backgroundColor: [],
+
+                                    borderColor:
+                                        "#ffffff",
+
+                                    borderWidth:
+                                        2
+                                }
+                            ]
+                        },
+
+                        options: {
+                            responsive:
+                                true,
+
+                            maintainAspectRatio:
+                                false,
+
+                            plugins: {
+                                legend: {
+                                    position:
+                                        "bottom"
+                                },
+
+                                tooltip: {
+                                    callbacks: {
+                                        label:
+                                            function (context) {
+                                                const value =
+                                                    Number(
+                                                        context.raw
+                                                    );
+
+                                                const values =
+                                                    context
+                                                        .dataset
+                                                        .data;
+
+                                                const total =
+                                                    values.reduce(
+                                                        function (
+                                                            sum,
+                                                            currentValue
+                                                        ) {
+                                                            return (
+                                                                sum +
+                                                                Number(
+                                                                    currentValue
+                                                                )
+                                                            );
+                                                        },
+                                                        0
+                                                    );
+
+                                                const percentage =
+                                                    total > 0
+                                                        ? (
+                                                            value /
+                                                            total *
+                                                            100
+                                                        )
+                                                        : 0;
+
+                                                const stayLabel =
+                                                    value === 1
+                                                        ? " Zimmeraufenthalt"
+                                                        : " Zimmeraufenthalte";
+
+                                                return (
+                                                    context.label +
+                                                    ": " +
+                                                    value.toLocaleString(
+                                                        "de-DE"
+                                                    ) +
+                                                    stayLabel +
+                                                    " (" +
+                                                    percentage.toLocaleString(
+                                                        "de-DE",
+                                                        {
+                                                            minimumFractionDigits:
+                                                                1,
+
+                                                            maximumFractionDigits:
+                                                                1
+                                                        }
+                                                    ) +
+                                                    " %)"
+                                                );
+                                            }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                );
+
+
+            // -------------------------------------------------
             // Buchungsquellen-Tortendiagramm
             // -------------------------------------------------
             bookingSourceChart =
@@ -2848,28 +3525,53 @@
                     function () {
                         updateMonthlyCharts();
 
-                        /*
-                         * Wenn die Detailauswertung den oben
-                         * ausgewählten Zeitraum verwendet,
-                         * müssen sich auch die Tortendiagramme
-                         * aktualisieren.
-                         */
-                        const pieChartMonth =
+                        const rangeSwitch =
                             document.getElementById(
-                                "pieChartMonth"
+                                "pieChartRangeSwitch"
                             );
 
-                        if (
-                            pieChartMonth.value === "range"
-                        ) {
+                        /*
+                         * Die Detaildiagramme müssen nur
+                         * aktualisiert werden, wenn sie
+                         * momentan ebenfalls den
+                         * 3-/6-/12-Monatszeitraum verwenden.
+                         */
+                        if (rangeSwitch.checked) {
                             updateBreakfastChart();
                             updateRoomTypeChart();
                             updateInvoiceChart();
+                            updateStayDurationChart();
                             updateBookingSourceChart();
                         }
                     }
                 );
 
+
+            document
+                .getElementById(
+                    "pieChartYear"
+                )
+                .addEventListener(
+                    "change",
+                    function () {
+
+                        /*
+                         * Monatsliste passend zum
+                         * gewählten Jahr neu aufbauen.
+                         */
+                        populatePieChartMonthSelect();
+
+                        /*
+                         * Alle Detaildiagramme mit
+                         * der neuen Auswahl aktualisieren.
+                         */
+                        updateBreakfastChart();
+                        updateRoomTypeChart();
+                        updateInvoiceChart();
+                        updateStayDurationChart();
+                        updateBookingSourceChart();
+                    }
+                );
 
             document
                 .getElementById("pieChartMonth")
@@ -2879,9 +3581,21 @@
                         updateBreakfastChart();
                         updateRoomTypeChart();
                         updateInvoiceChart();
+                        updateStayDurationChart();
                         updateBookingSourceChart();
                     }
                 );
+
+
+            document
+                .getElementById(
+                    "pieChartRangeSwitch"
+                )
+                .addEventListener(
+                    "change",
+                    updatePieChartSelectionMode
+                );
+
 
             document
                 .querySelectorAll(
@@ -2904,6 +3618,7 @@
             updateBreakfastChart();
             updateRoomTypeChart();
             updateInvoiceChart();
+            updateStayDurationChart();
             updateBookingSourceChart();
         }
 
