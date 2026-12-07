@@ -356,6 +356,230 @@
         }
 
         /* =====================================================
+   STATISTIK-BEREICHSNAVIGATION
+   ===================================================== */
+        .statistics-navigation {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            width: 100%;
+            gap: 15px;
+        }
+
+        .statistics-navigation h1 {
+            margin: 0;
+            text-align: center;
+        }
+
+        .statistics-area-button {
+            appearance: none;
+            font-family: inherit;
+            font-size: 2em;
+            font-weight: 600;
+            padding: 9px 14px;
+            border-radius: 8px;
+            transition:
+                background-color 0.2s,
+                border-color 0.2s,
+                color 0.2s;
+        }
+
+        .statistics-area-button:first-child {
+            justify-self: start;
+        }
+
+        .statistics-area-button:last-child {
+            justify-self: end;
+        }
+
+        /* Aktuell ausgewählter Bereich */
+        .statistics-area-button:disabled {
+            color: #222;
+            background: #ffffff;
+            border: 2px solid #d6a84b;
+            box-shadow: 0 2px 6px rgba(214, 168, 75, 0.25);
+            cursor: default;
+            opacity: 1;
+        }
+
+        /* Anklickbarer anderer Bereich */
+        .statistics-area-button:not(:disabled) {
+            color: #666;
+            background: #e9ecef;
+            border: 1px solid #c8cdd2;
+            cursor: pointer;
+        }
+
+        .statistics-area-button:not(:disabled):hover {
+            background: #dfe3e7;
+            border-color: #aeb4ba;
+            color: #333;
+        }
+
+        .statistics-area-button:not(:disabled):focus-visible {
+            outline: 2px solid #d6a84b;
+            outline-offset: 2px;
+        }
+
+        .statistics-content[hidden] {
+            display: none;
+        }
+
+        @media (max-width: 650px) {
+            .statistics-navigation {
+                gap: 8px;
+            }
+
+            .statistics-navigation h1 {
+                font-size: 22px;
+            }
+
+            .statistics-area-button {
+                font-size: 22px;
+                padding: 7px 9px;
+            }
+        }
+
+        /* =====================================================
+   RESTAURANT – KASSENDATENIMPORT
+   ===================================================== */
+
+        .restaurant-import-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+
+            width: fit-content;
+
+            margin-top: 4px;
+            margin-bottom: 14px;
+
+            padding: 7px 11px;
+
+            border-radius: 8px;
+
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+
+        /* Farbpunkt */
+
+        .restaurant-import-status-dot {
+            width: 9px;
+            height: 9px;
+
+            flex: 0 0 auto;
+
+            border-radius: 50%;
+        }
+
+
+        /* -----------------------------------------------------
+   Daten werden geladen
+   ----------------------------------------------------- */
+
+        .restaurant-import-status-loading {
+            color: #7a5700;
+            background: #fff4cc;
+        }
+
+        .restaurant-import-status-loading .restaurant-import-status-dot {
+            background: #dca900;
+        }
+
+
+        /* -----------------------------------------------------
+   Auf dem neuesten Stand
+   ----------------------------------------------------- */
+
+        .restaurant-import-status-success {
+            color: #176b37;
+            background: #e8f7ed;
+        }
+
+        .restaurant-import-status-success .restaurant-import-status-dot {
+            background: #27a653;
+        }
+
+
+        /* -----------------------------------------------------
+   Fehler
+   ----------------------------------------------------- */
+
+        .restaurant-import-status-error {
+            color: #9a2932;
+            background: #fdebec;
+        }
+
+        .restaurant-import-status-error .restaurant-import-status-dot {
+            background: #d6424c;
+        }
+
+
+        /* =====================================================
+   HINWEIS AUF NEU GELADENE TAGESABSCHLÜSSE
+   ===================================================== */
+
+        .restaurant-import-notice {
+            position: relative;
+
+            margin-bottom: 18px;
+
+            padding: 14px 42px 14px 16px;
+
+            border: 1px solid #b9dfc5;
+            border-radius: 10px;
+
+            color: #155c31;
+            background: #f0faf3;
+
+            font-size: 14px;
+        }
+
+
+        .restaurant-import-notice strong {
+            display: block;
+            margin-bottom: 8px;
+        }
+
+
+        #restaurantImportNoticeFiles {
+            display: grid;
+            gap: 4px;
+        }
+
+
+        .restaurant-import-notice-close {
+            position: absolute;
+
+            top: 7px;
+            right: 8px;
+
+            width: 28px;
+            height: 28px;
+
+            padding: 0;
+
+            border: none;
+            border-radius: 6px;
+
+            color: #44634e;
+            background: transparent;
+
+            font-family: inherit;
+            font-size: 22px;
+            line-height: 28px;
+
+            cursor: pointer;
+        }
+
+
+        .restaurant-import-notice-close:hover {
+            background: rgba(0, 0, 0, 0.06);
+        }
+
+        /* =====================================================
    SCHALTER AKTUELLE WOCHE
    ===================================================== */
 
@@ -484,299 +708,363 @@
     <div id="appContent" class="role-admin" data-auth-display="block">
 
         <div class="page-header">
-            <h1>
-                📊 Hotel Statistiken
-            </h1>
+            <div class="statistics-navigation">
+
+                <button id="hotelStatisticsTab" class="statistics-area-button" type="button" disabled
+                    aria-pressed="true" onclick="showStatisticsArea('hotel')">
+                    Hotel
+                </button>
+
+                <h1>Statistiken</h1>
+
+                <button id="restaurantStatisticsTab" class="statistics-area-button" type="button" aria-pressed="false"
+                    onclick="showStatisticsArea('restaurant')">
+                    Restaurant
+                </button>
+
+            </div>
         </div>
 
 
+        <div id="hotelStatisticsContent" class="statistics-content">
 
-
-
-        <!-- =================================================
+            <!-- =================================================
      KPI-KARTEN – AKTUELLE WOCHE
      ================================================= -->
-        <div class="statistics-section-header week-header">
-            <div>
-                <h2>Aktuelle Woche</h2>
-                <div class="statistics-period" id="currentWeekPeriod">
-                    –
+            <div class="statistics-section-header week-header">
+                <div>
+                    <h2>Aktuelle Woche</h2>
+                    <div class="statistics-period" id="currentWeekPeriod">
+                        –
+                    </div>
+                </div>
+
+                <label class="switch-control">
+                    <span class="switch-label">
+                        nur Altbau zeigen
+                    </span>
+
+                    <span class="switch">
+                        <input type="checkbox" id="oldBuildingOnlySwitch">
+                        <span class="slider"></span>
+                    </span>
+                </label>
+            </div>
+
+            <div class="grid">
+
+                <div class="card">
+                    <div>Auslastung</div>
+
+                    <div class="kpi-value" id="kpiOccupancy">
+                        –
+                    </div>
+                </div>
+
+
+                <div class="card">
+                    <div>Belegte Zimmernächte</div>
+
+                    <div class="kpi-value" id="kpiOccupiedRoomNights">
+                        –
+                    </div>
+                </div>
+
+
+                <div class="card">
+                    <div>Personenübernachtungen</div>
+
+                    <div class="kpi-value" id="kpiGuestNights">
+                        –
+                    </div>
+                </div>
+
+
+                <div class="card">
+                    <div>Umsatz</div>
+
+                    <div class="kpi-value" id="kpiRoomRevenue">
+                        –
+                    </div>
+                </div>
+
+
+                <div class="card">
+                    <div>Ø Zimmerpreis pro Nacht</div>
+
+                    <div class="kpi-value" id="kpiAdr">
+                        –
+                    </div>
+                </div>
+
+
+                <div class="card">
+                    <div>Umsatz pro verfügbarem Zimmer</div>
+
+                    <div class="kpi-value" id="kpiRevpar">
+                        –
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div>Ø Aufenthaltsdauer</div>
+                    <div class="kpi-value" id="kpiAverageStayDuration">
+                        –
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="statistics-section-header monthly-statistics-header">
+                <h2>Monatsstatistiken</h2>
+                <div class="statistics-period">
+                    Auswertung nach Kalendermonaten
                 </div>
             </div>
 
-            <label class="switch-control">
-                <span class="switch-label">
-                    nur Altbau zeigen
-                </span>
-
-                <span class="switch">
-                    <input type="checkbox" id="oldBuildingOnlySwitch">
-                    <span class="slider"></span>
-                </span>
-            </label>
-        </div>
-
-        <div class="grid">
-
-            <div class="card">
-                <div>Auslastung</div>
-
-                <div class="kpi-value" id="kpiOccupancy">
-                    –
-                </div>
-            </div>
-
-
-            <div class="card">
-                <div>Belegte Zimmernächte</div>
-
-                <div class="kpi-value" id="kpiOccupiedRoomNights">
-                    –
-                </div>
-            </div>
-
-
-            <div class="card">
-                <div>Personenübernachtungen</div>
-
-                <div class="kpi-value" id="kpiGuestNights">
-                    –
-                </div>
-            </div>
-
-
-            <div class="card">
-                <div>Umsatz</div>
-
-                <div class="kpi-value" id="kpiRoomRevenue">
-                    –
-                </div>
-            </div>
-
-
-            <div class="card">
-                <div>Ø Zimmerpreis pro Nacht</div>
-
-                <div class="kpi-value" id="kpiAdr">
-                    –
-                </div>
-            </div>
-
-
-            <div class="card">
-                <div>Umsatz pro verfügbarem Zimmer</div>
-
-                <div class="kpi-value" id="kpiRevpar">
-                    –
-                </div>
-            </div>
-
-            <div class="card">
-                <div>Ø Aufenthaltsdauer</div>
-                <div class="kpi-value" id="kpiAverageStayDuration">
-                    –
-                </div>
-            </div>
-
-        </div>
-
-        <div class="statistics-section-header monthly-statistics-header">
-            <h2>Monatsstatistiken</h2>
-            <div class="statistics-period">
-                Auswertung nach Kalendermonaten
-            </div>
-        </div>
-
-        <!-- =================================================
+            <!-- =================================================
              DIAGRAMME
              ================================================= -->
 
-        <div class="chart-range-control">
+            <div class="chart-range-control">
 
-            <label for="chartMonthRange">
-                Zeitraum:
-            </label>
+                <label for="chartMonthRange">
+                    Zeitraum:
+                </label>
 
-            <select id="chartMonthRange">
+                <select id="chartMonthRange">
 
-                <option value="3">
-                    3 Monate
-                </option>
+                    <option value="3">
+                        3 Monate
+                    </option>
 
-                <option value="6">
-                    6 Monate
-                </option>
+                    <option value="6">
+                        6 Monate
+                    </option>
 
-                <option value="12" selected>
-                    12 Monate
-                </option>
+                    <option value="12" selected>
+                        12 Monate
+                    </option>
 
-            </select>
+                </select>
 
-        </div>
-
-        <div class="bar-chart-grid">
-
-            <!-- Auslastung -->
-            <div class="chart-card">
-                <h3>Auslastung nach Monaten</h3>
-
-                <div class="bar-chart-container">
-                    <canvas id="occ"></canvas>
-                </div>
             </div>
 
-            <!-- Umsatz -->
-            <div class="chart-card">
-                <h3>Umsatz nach Monaten</h3>
+            <div class="bar-chart-grid">
 
-                <div class="bar-chart-container">
-                    <canvas id="sales"></canvas>
+                <!-- Auslastung -->
+                <div class="chart-card">
+                    <h3>Auslastung nach Monaten</h3>
+
+                    <div class="bar-chart-container">
+                        <canvas id="occ"></canvas>
+                    </div>
                 </div>
-            </div>
 
-        </div>
-        <!-- =================================================
+                <!-- Umsatz -->
+                <div class="chart-card">
+                    <h3>Umsatz nach Monaten</h3>
+
+                    <div class="bar-chart-container">
+                        <canvas id="sales"></canvas>
+                    </div>
+                </div>
+
+            </div>
+            <!-- =================================================
      WEITERE AUSWERTUNGEN
      ================================================= -->
 
-        <div class="chart-range-control">
+            <div class="chart-range-control">
 
-            <label class="switch-control">
-                <span class="switch-label">
-                    oben gewählten Zeitraum verwenden
-                </span>
+                <label class="switch-control">
+                    <span class="switch-label">
+                        oben gewählten Zeitraum verwenden
+                    </span>
 
-                <span class="switch">
-                    <input type="checkbox" id="pieChartRangeSwitch">
-                    <span class="slider"></span>
-                </span>
-            </label>
+                    <span class="switch">
+                        <input type="checkbox" id="pieChartRangeSwitch">
+                        <span class="slider"></span>
+                    </span>
+                </label>
 
-            <label for="pieChartYear">
-                Jahr:
-            </label>
+                <label for="pieChartYear">
+                    Jahr:
+                </label>
 
-            <select id="pieChartYear">
-            </select>
+                <select id="pieChartYear">
+                </select>
 
-            <label for="pieChartMonth">
-                Monat:
-            </label>
+                <label for="pieChartMonth">
+                    Monat:
+                </label>
 
-            <select id="pieChartMonth">
-            </select>
+                <select id="pieChartMonth">
+                </select>
 
+            </div>
+
+            <div class="pie-chart-grid">
+
+                <!-- Frühstück -->
+                <div class="chart-card pie-chart-card">
+                    <h3>
+                        Personenübernachtungen mit und ohne Frühstück
+                    </h3>
+
+                    <p class="small">
+                        Auswertung für den ausgewählten Zeitraum.
+                    </p>
+
+                    <div class="pie-chart-container">
+                        <canvas id="breakfastChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Zimmerkategorien -->
+                <div class="chart-card pie-chart-card">
+                    <h3>
+                        Verhältnis der Zimmerkategorien
+                    </h3>
+
+                    <p class="small">
+                        Grundlage sind die belegten Zimmernächte im
+                        ausgewählten Zeitraum.
+                    </p>
+
+                    <div id="roomTypeSelection" class="room-type-selection">
+                        <label>
+                            <input type="checkbox" value="ez_room_nights" checked>
+                            EZ
+                        </label>
+
+                        <label>
+                            <input type="checkbox" value="ez_balcony_room_nights" checked>
+                            EZ B
+                        </label>
+
+                        <label>
+                            <input type="checkbox" value="dz_room_nights" checked>
+                            DZ
+                        </label>
+
+                        <label>
+                            <input type="checkbox" value="dz_balcony_room_nights" checked>
+                            DZ B
+                        </label>
+
+                        <label>
+                            <input type="checkbox" value="triple_room_nights" checked>
+                            3-Bett
+                        </label>
+
+                        <label>
+                            <input type="checkbox" value="quad_room_nights" checked>
+                            4-Bett
+                        </label>
+                    </div>
+
+                    <div class="pie-chart-container">
+                        <canvas id="roomTypeChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Rechnung -->
+                <div class="chart-card pie-chart-card">
+                    <h3>
+                        Zimmernächte auf Rechnung
+                    </h3>
+
+                    <p class="small">
+                        Verhältnis der Zimmernächte mit und ohne
+                        Kostenübernahme.
+                    </p>
+
+                    <div class="pie-chart-container">
+                        <canvas id="invoiceChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Aufenthaltsdauer -->
+                <div class="chart-card pie-chart-card">
+                    <h3>
+                        Aufenthaltsdauer
+                    </h3>
+
+                    <p class="small">
+                        Verteilung der anreisenden Zimmeraufenthalte
+                        nach ihrer gesamten Aufenthaltsdauer.
+                    </p>
+
+                    <div class="pie-chart-container">
+                        <canvas id="stayDurationChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Buchungsquellen -->
+                <div class="chart-card pie-chart-card">
+                    <h3>
+                        Buchungsquellen
+                    </h3>
+                    <p class="small">
+                        Verteilung der belegten Zimmernächte nach Buchungsquelle.
+                    </p>
+                    <div class="pie-chart-container">
+                        <canvas id="bookingSourceChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
         </div>
+        <div id="restaurantStatisticsContent" class="statistics-content" hidden>
 
-        <div class="pie-chart-grid">
+            <!-- =================================================
+         RESTAURANT – IMPORTSTATUS
+         Wird ausschließlich bei aktivem Restaurantbereich
+         angezeigt.
+         ================================================= -->
 
-            <!-- Frühstück -->
-            <div class="chart-card pie-chart-card">
-                <h3>
-                    Personenübernachtungen mit und ohne Frühstück
-                </h3>
+            <div id="restaurantImportStatus" class="restaurant-import-status restaurant-import-status-loading">
 
-                <p class="small">
-                    Auswertung für den ausgewählten Zeitraum.
-                </p>
+                <span class="restaurant-import-status-dot"></span>
 
-                <div class="pie-chart-container">
-                    <canvas id="breakfastChart"></canvas>
-                </div>
+                <span id="restaurantImportStatusText">
+                    Daten werden geladen
+                </span>
+
             </div>
 
-            <!-- Zimmerkategorien -->
-            <div class="chart-card pie-chart-card">
-                <h3>
-                    Verhältnis der Zimmerkategorien
-                </h3>
 
-                <p class="small">
-                    Grundlage sind die belegten Zimmernächte im
-                    ausgewählten Zeitraum.
-                </p>
+            <!-- =================================================
+         HINWEIS AUF NEU IMPORTIERTE TAGESABSCHLÜSSE
+         Standardmäßig ausgeblendet.
+         ================================================= -->
 
-                <div id="roomTypeSelection" class="room-type-selection">
-                    <label>
-                        <input type="checkbox" value="ez_room_nights" checked>
-                        EZ
-                    </label>
+            <div id="restaurantImportNotice" class="restaurant-import-notice" hidden>
 
-                    <label>
-                        <input type="checkbox" value="ez_balcony_room_nights" checked>
-                        EZ B
-                    </label>
+                <button id="restaurantImportNoticeClose" class="restaurant-import-notice-close" type="button"
+                    aria-label="Hinweis schließen">
 
-                    <label>
-                        <input type="checkbox" value="dz_room_nights" checked>
-                        DZ
-                    </label>
+                    ×
 
-                    <label>
-                        <input type="checkbox" value="dz_balcony_room_nights" checked>
-                        DZ B
-                    </label>
+                </button>
 
-                    <label>
-                        <input type="checkbox" value="triple_room_nights" checked>
-                        3-Bett
-                    </label>
+                <strong>
+                    Neue Kassendaten wurden geladen
+                </strong>
 
-                    <label>
-                        <input type="checkbox" value="quad_room_nights" checked>
-                        4-Bett
-                    </label>
+                <div id="restaurantImportNoticeFiles">
                 </div>
 
-                <div class="pie-chart-container">
-                    <canvas id="roomTypeChart"></canvas>
-                </div>
             </div>
 
-            <!-- Rechnung -->
-            <div class="chart-card pie-chart-card">
-                <h3>
-                    Zimmernächte auf Rechnung
-                </h3>
 
-                <p class="small">
-                    Verhältnis der Zimmernächte mit und ohne
-                    Kostenübernahme.
-                </p>
+            <!-- =================================================
+         RESTAURANTSTATISTIK
+         Die eigentlichen Auswertungen ergänzen wir danach.
+         ================================================= -->
 
-                <div class="pie-chart-container">
-                    <canvas id="invoiceChart"></canvas>
-                </div>
-            </div>
-
-            <!-- Aufenthaltsdauer -->
-            <div class="chart-card pie-chart-card">
-                <h3>
-                    Aufenthaltsdauer
-                </h3>
-
-                <p class="small">
-                    Verteilung der anreisenden Zimmeraufenthalte
-                    nach ihrer gesamten Aufenthaltsdauer.
-                </p>
-
-                <div class="pie-chart-container">
-                    <canvas id="stayDurationChart"></canvas>
-                </div>
-            </div>
-
-            <!-- Buchungsquellen -->
-            <div class="chart-card pie-chart-card">
-                <h3>
-                    Buchungsquellen
-                </h3>
-                <p class="small">
-                    Verteilung der belegten Zimmernächte nach Buchungsquelle.
-                </p>
-                <div class="pie-chart-container">
-                    <canvas id="bookingSourceChart"></canvas>
-                </div>
+            <div id="restaurantDashboard">
             </div>
 
         </div>
@@ -3622,7 +3910,553 @@
             updateBookingSourceChart();
         }
 
+        // =====================================================
+        // RESTAURANT – KASSENDATENIMPORT
+        // =====================================================
 
+        let restaurantImportLaeuft = false;
+
+        /*
+         * Enthält den aktuell geplanten täglichen
+         * Restaurant-Importtimer.
+         *
+         * null bedeutet:
+         * Es ist momentan kein automatischer Import geplant.
+         */
+        let restaurantImportTimer = null;
+
+
+        /*
+         * Berechnet die Millisekunden bis zum nächsten
+         * täglichen Import um 05:10 Uhr.
+         *
+         * Ist 05:10 Uhr heute bereits vorbei,
+         * wird automatisch morgen um 05:10 Uhr verwendet.
+         */
+        function getMillisekundenBisRestaurantImport() {
+
+            const jetzt =
+                new Date();
+
+            const naechsterImport =
+                new Date();
+
+
+            naechsterImport.setHours(
+                5,
+                10,
+                0,
+                0
+            );
+
+
+            /*
+             * 05:10 Uhr heute ist bereits vorbei.
+             * Deshalb nächsten Tag verwenden.
+             */
+            if (
+                naechsterImport <= jetzt
+            ) {
+
+                naechsterImport.setDate(
+                    naechsterImport.getDate() + 1
+                );
+
+            }
+
+
+            return (
+                naechsterImport.getTime() -
+                jetzt.getTime()
+            );
+        }
+
+
+        /*
+         * Plant den nächsten automatischen
+         * Kassenimport für 05:10 Uhr.
+         *
+         * Es wird bewusst setTimeout und nicht
+         * setInterval verwendet, damit für jeden
+         * Tag 05:10 Uhr neu berechnet wird.
+         */
+        function startRestaurantImportTimer() {
+
+            /*
+             * Sicherheit:
+             * Einen eventuell bereits vorhandenen
+             * Timer zuerst entfernen.
+             */
+            stopRestaurantImportTimer();
+
+
+            const wartezeit =
+                getMillisekundenBisRestaurantImport();
+
+
+            restaurantImportTimer =
+                setTimeout(
+                    async function () {
+
+                        const restaurantContent =
+                            document.getElementById(
+                                "restaurantStatisticsContent"
+                            );
+
+
+                        /*
+                         * Nur importieren, wenn der
+                         * Restaurantbereich um 05:10 Uhr
+                         * tatsächlich noch aktiv ist.
+                         */
+                        if (
+                            restaurantContent &&
+                            !restaurantContent.hidden
+                        ) {
+
+                            await ladeFehlendeKassendaten();
+
+                        }
+
+
+                        /*
+                         * Den nächsten Lauf wieder exakt
+                         * für den folgenden Tag um
+                         * 05:10 Uhr einplanen.
+                         *
+                         * Nur erneut planen, wenn der
+                         * Restaurantbereich weiterhin
+                         * aktiv ist.
+                         */
+                        if (
+                            restaurantContent &&
+                            !restaurantContent.hidden
+                        ) {
+
+                            startRestaurantImportTimer();
+
+                        } else {
+
+                            restaurantImportTimer =
+                                null;
+
+                        }
+
+                    },
+
+                    wartezeit
+                );
+        }
+
+
+        /*
+         * Beendet einen eventuell geplanten
+         * Restaurant-Kassenimport.
+         */
+        function stopRestaurantImportTimer() {
+
+            if (
+                restaurantImportTimer === null
+            ) {
+                return;
+            }
+
+
+            clearTimeout(
+                restaurantImportTimer
+            );
+
+
+            restaurantImportTimer =
+                null;
+        }
+
+        /**
+         * Setzt die sichtbare Statusanzeige des Kassenimports.
+         *
+         * status:
+         * "loading"
+         * "success"
+         * "error"
+         */
+        function setRestaurantImportStatus(
+            status,
+            text
+        ) {
+
+            const statusElement =
+                document.getElementById(
+                    "restaurantImportStatus"
+                );
+
+            const textElement =
+                document.getElementById(
+                    "restaurantImportStatusText"
+                );
+
+
+            if (
+                !statusElement ||
+                !textElement
+            ) {
+                return;
+            }
+
+
+            statusElement.classList.remove(
+                "restaurant-import-status-loading",
+                "restaurant-import-status-success",
+                "restaurant-import-status-error"
+            );
+
+
+            statusElement.classList.add(
+                "restaurant-import-status-" +
+                status
+            );
+
+
+            textElement.textContent =
+                text;
+        }
+
+
+        /**
+         * Zeigt an, welche Tagesabschlüsse beim
+         * aktuellen Restaurant-Aufruf neu importiert wurden.
+         */
+        function showRestaurantImportNotice(
+            importedFiles
+        ) {
+
+            const notice =
+                document.getElementById(
+                    "restaurantImportNotice"
+                );
+
+            const filesElement =
+                document.getElementById(
+                    "restaurantImportNoticeFiles"
+                );
+
+
+            if (
+                !notice ||
+                !filesElement ||
+                !Array.isArray(importedFiles) ||
+                importedFiles.length === 0
+            ) {
+                return;
+            }
+
+
+            filesElement.innerHTML = "";
+
+
+            for (
+                const importedFile
+                of importedFiles
+            ) {
+
+                const row =
+                    document.createElement(
+                        "div"
+                    );
+
+
+                let dateText = "";
+
+
+                if (importedFile.datum) {
+
+                    const date =
+                        new Date(
+                            importedFile.datum +
+                            "T12:00:00"
+                        );
+
+
+                    dateText =
+                        date.toLocaleDateString(
+                            "de-DE"
+                        );
+                }
+
+
+                row.textContent =
+                    dateText
+                        ? (
+                            dateText +
+                            " – " +
+                            importedFile.datei
+                        )
+                        : importedFile.datei;
+
+
+                filesElement.appendChild(
+                    row
+                );
+            }
+
+
+            notice.hidden = false;
+        }
+
+
+        /**
+         * Blendet die Meldung der neu importierten
+         * Tagesabschlüsse aus.
+         */
+        function closeRestaurantImportNotice() {
+
+            const notice =
+                document.getElementById(
+                    "restaurantImportNotice"
+                );
+
+
+            if (notice) {
+                notice.hidden = true;
+            }
+        }
+
+
+        /**
+         * Prüft beim Aktivieren des Restaurantbereichs,
+         * ob im OneDrive neue Tagesabschlüsse liegen.
+         *
+         * Bereits vorhandene Tagesabschlüsse werden von
+         * der Edge Function automatisch übersprungen.
+         */
+        async function ladeFehlendeKassendaten() {
+
+            /*
+             * Ein zweiter Aufruf während eines bereits
+             * laufenden Imports wird ignoriert.
+             */
+            if (restaurantImportLaeuft) {
+                return;
+            }
+
+
+            restaurantImportLaeuft = true;
+
+
+            setRestaurantImportStatus(
+                "loading",
+                "Daten werden geladen"
+            );
+
+
+            try {
+
+                const {
+                    data,
+                    error
+                } =
+                    await supa.functions.invoke(
+                        "kassenimport",
+                        {
+                            body: {}
+                        }
+                    );
+
+
+                if (error) {
+                    throw error;
+                }
+
+
+                if (!data) {
+                    throw new Error(
+                        "Der Kassenimport hat keine Antwort geliefert."
+                    );
+                }
+
+
+                /*
+                 * Einzelne fehlgeschlagene Dateien dürfen
+                 * nicht als erfolgreicher Import dargestellt
+                 * werden.
+                 */
+                if (
+                    Number(
+                        data.fehlgeschlagen || 0
+                    ) > 0 ||
+                    (
+                        Array.isArray(
+                            data.fehler
+                        ) &&
+                        data.fehler.length > 0
+                    )
+                ) {
+
+                    console.error(
+                        "Fehler beim Restaurant-Kassenimport:",
+                        data.fehler
+                    );
+
+
+                    setRestaurantImportStatus(
+                        "error",
+                        "Fehler beim Laden neuer Daten"
+                    );
+
+
+                    return;
+                }
+
+
+                /*
+                 * Nur wenn tatsächlich neue Tagesabschlüsse
+                 * importiert wurden, erscheint die
+                 * wegklickbare Meldung.
+                 */
+                if (
+                    Array.isArray(
+                        data.importierte_dateien
+                    ) &&
+                    data.importierte_dateien.length > 0
+                ) {
+
+                    showRestaurantImportNotice(
+                        data.importierte_dateien
+                    );
+                }
+
+
+                setRestaurantImportStatus(
+                    "success",
+                    "Auf dem neuesten Stand"
+                );
+
+
+                /*
+                 * Hier ergänzen wir später:
+                 *
+                 * await loadRestaurantStatistics();
+                 *
+                 * Dadurch werden die neu importierten Daten
+                 * unmittelbar im Restaurant-Dashboard sichtbar.
+                 */
+
+            } catch (error) {
+
+                console.error(
+                    "Restaurant-Kassenimport fehlgeschlagen:",
+                    error
+                );
+
+
+                setRestaurantImportStatus(
+                    "error",
+                    "Fehler beim Laden neuer Daten"
+                );
+
+            } finally {
+
+                restaurantImportLaeuft = false;
+
+            }
+        }
+
+        // =====================================================
+        // HOTEL / RESTAURANT UMSCHALTEN
+        // =====================================================
+        function showStatisticsArea(area) {
+            const hotelTab =
+                document.getElementById(
+                    "hotelStatisticsTab"
+                );
+
+            const restaurantTab =
+                document.getElementById(
+                    "restaurantStatisticsTab"
+                );
+
+            const hotelContent =
+                document.getElementById(
+                    "hotelStatisticsContent"
+                );
+
+            const restaurantContent =
+                document.getElementById(
+                    "restaurantStatisticsContent"
+                );
+
+            const showHotel =
+                area === "hotel";
+
+            hotelContent.hidden =
+                !showHotel;
+
+            restaurantContent.hidden =
+                showHotel;
+
+            hotelTab.disabled =
+                showHotel;
+
+            restaurantTab.disabled =
+                !showHotel;
+
+            hotelTab.setAttribute(
+                "aria-pressed",
+                String(showHotel)
+            );
+
+            restaurantTab.setAttribute(
+                "aria-pressed",
+                String(!showHotel)
+            );
+
+            /*
+          * Kassenimport ausschließlich bei
+          * aktivem Restaurantbereich.
+          */
+            if (!showHotel) {
+
+                /*
+                 * Beim Aktivieren des Restaurantbereichs
+                 * sofort auf fehlende Kassendaten prüfen.
+                 */
+                ladeFehlendeKassendaten();
+
+
+                /*
+                 * Zusätzlich den nächsten automatischen
+                 * Import für 05:10 Uhr planen.
+                 */
+                startRestaurantImportTimer();
+
+            } else {
+
+                /*
+                 * Sobald zurück zum Hotelbereich
+                 * gewechselt wird, den geplanten
+                 * Restaurantimport beenden.
+                 */
+                stopRestaurantImportTimer();
+
+            }
+        }
+
+        // =====================================================
+        // RESTAURANT – IMPORTMELDUNG SCHLIESSEN
+        // =====================================================
+
+        const restaurantImportNoticeClose =
+            document.getElementById(
+                "restaurantImportNoticeClose"
+            );
+
+        if (restaurantImportNoticeClose) {
+
+            restaurantImportNoticeClose.addEventListener(
+                "click",
+                closeRestaurantImportNotice
+            );
+
+        }
         // =====================================================
         // ZUGRIFF NUR FÜR ADMIN
         // =====================================================

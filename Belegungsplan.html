@@ -11027,46 +11027,29 @@ handleBluecardCheckbox('${b.id}', ${i});
     background:#f5f5f5;
     border-radius:8px;
   ">
-<b>📅 Anreise:</b>
-${formatDate(dateCalc.start)}${dateCalc.startNote}
+<b>📅 Anreise:</b>  
+${formatDate(dateCalc.start)}${dateCalc.startNote}  
 ${isEditAllowed()
-          ? `
-    <button
-      type="button"
-      onclick="editGroupArrival('${groupId}')"
-      title="Anreise bearbeiten"
-      style="
-        border:none;
-        background:transparent;
-        cursor:pointer;
-        padding:2px 5px;
-        font-size:16px;
-      "
-    >✏️</button>
+          ? `  
+    <button  
+      type="button"  
+      onclick="editGroupDates('${groupId}')"  
+      title="Anreise und Abreise bearbeiten"  
+      style="  
+        border:none;  
+        background:transparent;  
+        cursor:pointer;  
+        padding:2px 5px;  
+        font-size:16px;  
+      "  
+    >✏️</button>  
   `
           : ""
-        }
-<br>
+        }  
+<br>  
 
-<b>📅 Abreise:</b>
-${formatDate(dateCalc.end)}${dateCalc.endNote}
-${isEditAllowed()
-          ? `
-    <button
-      type="button"
-      onclick="editGroupDeparture('${groupId}')"
-      title="Abreise bearbeiten"
-      style="
-        border:none;
-        background:transparent;
-        cursor:pointer;
-        padding:2px 5px;
-        font-size:16px;
-      "
-    >✏️</button>
-  `
-          : ""
-        }
+<b>📅 Abreise:</b>  
+${formatDate(dateCalc.end)}${dateCalc.endNote}  
 <br><br>
 
 <b>💬 Kommentar:</b>
@@ -11716,6 +11699,635 @@ ${isEditAllowed()
           }
         }, 50);
       });
+    }
+
+    function askForGroupDates(
+      currentStart,
+      currentEnd
+    ) {
+      return new Promise((resolve) => {
+
+        document
+          .getElementById("groupDatesPickerOverlay")
+          ?.remove();
+
+        const overlay =
+          document.createElement("div");
+
+        overlay.id =
+          "groupDatesPickerOverlay";
+
+        overlay.style = `
+      position:fixed;
+      inset:0;
+      background:rgba(0,0,0,0.45);
+      z-index:9999999;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:15px;
+      box-sizing:border-box;
+    `;
+
+        const box =
+          document.createElement("div");
+
+        box.style = `
+      background:white;
+      width:min(400px, 90vw);
+      padding:20px;
+      border-radius:10px;
+      box-shadow:0 20px 50px rgba(0,0,0,0.3);
+      font-family:Arial, sans-serif;
+      box-sizing:border-box;
+    `;
+
+        const heading =
+          document.createElement("h3");
+
+        heading.textContent =
+          "Anreise und Abreise bearbeiten";
+
+        heading.style = `
+      margin-top:0;
+      margin-bottom:20px;
+      text-align:center;
+    `;
+
+        const startLabel =
+          document.createElement("label");
+
+        startLabel.textContent = "Anreise";
+        startLabel.style.fontWeight = "bold";
+
+        const startInput =
+          document.createElement("input");
+
+        startInput.type = "date";
+        startInput.value = currentStart || "";
+
+        startInput.style = `
+      width:100%;
+      box-sizing:border-box;
+      font-size:18px;
+      padding:10px;
+      margin-top:5px;
+      margin-bottom:15px;
+    `;
+
+        const endLabel =
+          document.createElement("label");
+
+        endLabel.textContent = "Abreise";
+        endLabel.style.fontWeight = "bold";
+
+        const endInput =
+          document.createElement("input");
+
+        endInput.type = "date";
+        endInput.value = currentEnd || "";
+
+        endInput.style = `
+      width:100%;
+      box-sizing:border-box;
+      font-size:18px;
+      padding:10px;
+      margin-top:5px;
+      margin-bottom:20px;
+    `;
+
+        const buttonRow =
+          document.createElement("div");
+
+        buttonRow.style = `
+      display:flex;
+      justify-content:flex-end;
+      gap:10px;
+    `;
+
+        const cancelButton =
+          document.createElement("button");
+
+        cancelButton.type = "button";
+        cancelButton.textContent = "Abbrechen";
+
+        cancelButton.style = `
+      padding:8px 14px;
+      font-size:16px;
+      cursor:pointer;
+    `;
+
+        const saveButton =
+          document.createElement("button");
+
+        saveButton.type = "button";
+        saveButton.textContent = "Übernehmen";
+
+        saveButton.style = `
+      padding:8px 14px;
+      font-size:16px;
+      font-weight:bold;
+      cursor:pointer;
+      background:#4caf50;
+      color:white;
+      border:none;
+      border-radius:6px;
+    `;
+
+        function closePicker(value) {
+          overlay.remove();
+          resolve(value);
+        }
+
+        cancelButton.onclick = () => {
+          closePicker(null);
+        };
+
+        saveButton.onclick = () => {
+
+          if (
+            !startInput.value ||
+            !endInput.value
+          ) {
+            alert(
+              "Bitte Anreise und Abreise auswählen."
+            );
+            return;
+          }
+
+          const startParts =
+            startInput.value
+              .split("-")
+              .map(Number);
+
+          const endParts =
+            endInput.value
+              .split("-")
+              .map(Number);
+
+          const startDate =
+            new Date(
+              startParts[0],
+              startParts[1] - 1,
+              startParts[2]
+            );
+
+          const endDate =
+            new Date(
+              endParts[0],
+              endParts[1] - 1,
+              endParts[2]
+            );
+
+          if (endDate <= startDate) {
+            alert(
+              "Die Abreise muss nach der Anreise liegen."
+            );
+            return;
+          }
+
+          closePicker({
+            start: startInput.value,
+            end: endInput.value
+          });
+        };
+
+        overlay.addEventListener(
+          "click",
+          event => {
+            event.stopPropagation();
+
+            if (event.target === overlay) {
+              closePicker(null);
+            }
+          }
+        );
+
+        box.addEventListener(
+          "click",
+          event => {
+            event.stopPropagation();
+          }
+        );
+
+        box.addEventListener(
+          "mousedown",
+          event => {
+            event.stopPropagation();
+          }
+        );
+
+        buttonRow.append(
+          cancelButton,
+          saveButton
+        );
+
+        box.append(
+          heading,
+          startLabel,
+          startInput,
+          endLabel,
+          endInput,
+          buttonRow
+        );
+
+        overlay.appendChild(box);
+
+        document.body.appendChild(
+          overlay
+        );
+      });
+    }
+
+    async function editGroupDates(groupId) {
+      if (!isEditAllowed()) {
+        alert("Keine Berechtigung zum Bearbeiten.");
+        return;
+      }
+
+      const groupBookings = bookings.filter(b =>
+        String(b.group_id) === String(groupId) &&
+        b.guests !== "BLOCK" &&
+        b.id &&
+        !String(b.id).startsWith("tmp_")
+      );
+
+      if (!groupBookings.length) {
+        alert("Keine Buchungen in dieser Gruppe gefunden.");
+        return;
+      }
+
+      const dateCalc = calculateGroupDates(groupBookings);
+
+      const values = await askForGroupDates(
+        dateCalc.start,
+        dateCalc.end
+      );
+
+      if (!values) {
+        return;
+      }
+
+      const startParts = values.start.split("-").map(Number);
+      const endParts = values.end.split("-").map(Number);
+
+      const newStart = new Date(
+        startParts[0],
+        startParts[1] - 1,
+        startParts[2],
+        CHECKIN_HOUR,
+        0,
+        0,
+        0
+      );
+
+      const newEnd = new Date(
+        endParts[0],
+        endParts[1] - 1,
+        endParts[2],
+        CHECKOUT_HOUR,
+        0,
+        0,
+        0
+      );
+
+      if (newEnd <= newStart) {
+        alert("Die Abreise muss nach der Anreise liegen.");
+        return;
+      }
+
+      /*
+       * Alle Buchungen der eigenen Gruppe werden gleichzeitig
+       * geändert und dürfen sich bei der Prüfung deshalb nicht
+       * gegenseitig blockieren.
+       */
+      const groupBookingIds = new Set(
+        groupBookings.map(b => String(b.id))
+      );
+
+      /*
+       * Bestehende Late-Checkout-BLOCKs der Gruppe ebenfalls
+       * bei der normalen Zeitraumprüfung ignorieren.
+       */
+      const ownBlockIds = new Set();
+
+      groupBookings.forEach(booking => {
+        const block = findLateCheckoutBlock(booking.id);
+
+        if (block) {
+          ownBlockIds.add(String(block.id));
+        }
+      });
+
+      /*
+       * Zuerst vollständig prüfen.
+       * Erst wenn ALLE Zimmer funktionieren, wird gespeichert.
+       */
+      for (const booking of groupBookings) {
+        const conflict = bookings.some(other => {
+          if (!other) {
+            return false;
+          }
+
+          if (groupBookingIds.has(String(other.id))) {
+            return false;
+          }
+
+          if (ownBlockIds.has(String(other.id))) {
+            return false;
+          }
+
+          if (Number(other.row) !== Number(booking.row)) {
+            return false;
+          }
+
+          const otherStart = normalizeDate(other.start);
+          const otherEnd = normalizeDate(other.end);
+
+          return (
+            normalizeDate(newStart) < otherEnd &&
+            normalizeDate(newEnd) > otherStart
+          );
+        });
+
+        if (conflict) {
+          const room =
+            (rooms[booking.row] || "-").split(" - ")[0];
+
+          alert(
+            "Die Gruppendaten können nicht geändert werden.\n\n" +
+            "Zimmer " +
+            room +
+            " ist im neuen Zeitraum bereits belegt."
+          );
+
+          return;
+        }
+
+        /*
+         * Hat diese Buchung Late Checkout, muss auch die
+         * BLOCK-Nacht hinter der neuen Abreise frei sein.
+         */
+        if (booking.late_checkout) {
+          const testBooking = {
+            ...booking,
+            start: newStart.toISOString(),
+            end: newEnd.toISOString()
+          };
+
+          const blockDates =
+            getLateCheckoutBlockDates(testBooking);
+
+          const blockStart =
+            normalizeDate(blockDates.start);
+
+          const blockEnd =
+            normalizeDate(blockDates.end);
+
+          const blockConflict = bookings.some(other => {
+            if (!other) {
+              return false;
+            }
+
+            if (groupBookingIds.has(String(other.id))) {
+              return false;
+            }
+
+            if (ownBlockIds.has(String(other.id))) {
+              return false;
+            }
+
+            if (Number(other.row) !== Number(booking.row)) {
+              return false;
+            }
+
+            const otherStart = normalizeDate(other.start);
+            const otherEnd = normalizeDate(other.end);
+
+            return (
+              blockStart < otherEnd &&
+              blockEnd > otherStart
+            );
+          });
+
+          if (blockConflict) {
+            const room =
+              (rooms[booking.row] || "-").split(" - ")[0];
+
+            alert(
+              "Die Gruppendaten können nicht geändert werden.\n\n" +
+              "Bei Zimmer " +
+              room +
+              " ist die notwendige Late-Checkout-BLOCK-Nacht belegt."
+            );
+
+            return;
+          }
+        }
+      }
+
+      /*
+       * Prüfen, was tatsächlich geändert wurde.
+       */
+      const oldMainStart = dateCalc.start;
+      const oldMainEnd = dateCalc.end;
+
+      const startChanged =
+        toLocalDateKey(newStart) !== oldMainStart;
+
+      const endChanged =
+        toLocalDateKey(newEnd) !== oldMainEnd;
+
+      if (!startChanged && !endChanged) {
+        return;
+      }
+
+      if (
+        !confirm(
+          "Gruppendaten für alle " +
+          groupBookings.length +
+          " Zimmer ändern?\n\n" +
+          "Anreise: " +
+          formatDate(newStart) +
+          "\n" +
+          "Abreise: " +
+          formatDate(newEnd)
+        )
+      ) {
+        return;
+      }
+
+      const loadingTimer = setTimeout(() => {
+        showLoading("Gruppendaten werden geändert...");
+      }, 200);
+
+      try {
+        const user = getCurrentUser();
+
+        /*
+         * Individuelle bisherige Werte für den Verlauf merken.
+         */
+        const oldValues = groupBookings.map(booking => ({
+          id: booking.id,
+          start: booking.start,
+          end: booking.end
+        }));
+
+        const ids = groupBookings.map(booking => booking.id);
+
+        /*
+         * Alle normalen Gruppenbuchungen bekommen exakt
+         * dieselbe neue Anreise und Abreise.
+         */
+        const { error } = await supa
+          .from("bookings")
+          .update({
+            start: newStart.toISOString(),
+            end: newEnd.toISOString(),
+            user_id: user?.id
+          })
+          .in("id", ids);
+
+        if (error) {
+          console.error(
+            "Gruppendaten konnten nicht gespeichert werden:",
+            error
+          );
+
+          alert(
+            "Anreise und Abreise konnten nicht gespeichert werden."
+          );
+
+          return;
+        }
+
+        /*
+         * Lokalen Stand aktualisieren.
+         */
+        groupBookings.forEach(booking => {
+          booking.start = newStart.toISOString();
+          booking.end = newEnd.toISOString();
+          booking.user_id = user?.id;
+        });
+
+        /*
+         * Vorhandene Late-Checkout-BLOCKs auf Basis
+         * der neuen Abreise aktualisieren.
+         */
+        for (const booking of groupBookings) {
+          if (!booking.late_checkout) {
+            continue;
+          }
+
+          const blockOk =
+            await syncLateCheckoutBlock(booking);
+
+          if (!blockOk) {
+            console.error(
+              "Late-Checkout-BLOCK konnte nicht aktualisiert werden:",
+              booking.id
+            );
+          }
+        }
+
+        /*
+         * Änderungen protokollieren.
+         *
+         * range passt hier gut, weil deine bestehende
+         * Verlaufsanzeige diesen Typ bereits als
+         * Verschiebung von Start und Ende darstellen kann.
+         */
+        for (const booking of groupBookings) {
+          const old = oldValues.find(
+            value =>
+              String(value.id) === String(booking.id)
+          );
+
+          if (!old) {
+            continue;
+          }
+
+          const bookingStartChanged =
+            old.start !== booking.start;
+
+          const bookingEndChanged =
+            old.end !== booking.end;
+
+          if (!bookingStartChanged && !bookingEndChanged) {
+            continue;
+          }
+
+          if (bookingStartChanged && bookingEndChanged) {
+            await logBookingAction({
+              bookingId: booking.id,
+              action: "update",
+              field: "range",
+              oldValue: {
+                start: old.start,
+                end: old.end
+              },
+              newValue: {
+                start: booking.start,
+                end: booking.end
+              },
+              room: rooms[booking.row],
+              bookingAt: booking.end
+            });
+
+            continue;
+          }
+
+          if (bookingStartChanged) {
+            await logBookingAction({
+              bookingId: booking.id,
+              action: "update",
+              field: "start",
+              oldValue: old.start,
+              newValue: booking.start,
+              room: rooms[booking.row],
+              bookingAt: booking.end
+            });
+          }
+
+          if (bookingEndChanged) {
+            await logBookingAction({
+              bookingId: booking.id,
+              action: "update",
+              field: "end",
+              oldValue: old.end,
+              newValue: booking.end,
+              room: rooms[booking.row],
+              bookingAt: booking.end
+            });
+          }
+        }
+
+        /*
+         * Gruppenwerte neu berechnen.
+         * Da jetzt alle normalen Gruppenbuchungen dieselben
+         * Daten besitzen, verschwinden auch Hinweise wie
+         * "teilw. früher" oder "teilw. später".
+         */
+        const newCalc =
+          calculateGroupDates(groupBookings);
+
+        await updateGroupDatesInDB(
+          groupId,
+          newCalc
+        );
+
+        await updateGroupLastEditor(
+          groupId
+        );
+
+        render();
+
+        await openGroupInfo(groupId);
+
+      } finally {
+        clearTimeout(loadingTimer);
+        hideLoading();
+      }
     }
 
     async function editGroupArrival(groupId) {
